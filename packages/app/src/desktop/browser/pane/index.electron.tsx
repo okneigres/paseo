@@ -59,6 +59,7 @@ import type { AttachmentMetadata, BrowserElementAttachment } from "@/attachments
 import { persistAttachmentFromDataUrl } from "@/attachments/service";
 import { WORKSPACE_SECONDARY_HEADER_HEIGHT } from "@/constants/layout";
 import { getOverlayRoot } from "@/lib/overlay-root";
+import { useEdgePushStore } from "@/stores/edge-push-store";
 import {
   getDesktopHost,
   isElectronRuntime,
@@ -884,6 +885,20 @@ export function BrowserPane({
     }
     sizeObserver?.observe(host);
     sizeObserver?.observe(clip);
+    // The webview lives in a fixed layer measured from the pane's bounds; a stage offset moves the
+    // pane without resizing it, so re-present on every offset change (components/edge-push-stage.tsx).
+    const unsubscribeEdgePush = useEdgePushStore.subscribe((state, prev) => {
+      if (state.offset === prev.offset || !isPresentedRef.current) return;
+      requestAnimationFrame(() =>
+        presentBrowserWebview(
+          browserIdRef.current,
+          webview,
+          host,
+          clip,
+          browserViewportRef.current,
+        ),
+      );
+    });
     if (initialUnsafeNavigationMessage) {
       updateBrowserRef.current(browserIdRef.current, {
         isLoading: false,
@@ -893,6 +908,7 @@ export function BrowserPane({
 
     return () => {
       sizeObserver?.disconnect();
+      unsubscribeEdgePush();
       webview.removeEventListener("did-start-loading", handleStartLoading);
       webview.removeEventListener("did-stop-loading", handleStopLoading);
       webview.removeEventListener("will-navigate", handleWillNavigate);

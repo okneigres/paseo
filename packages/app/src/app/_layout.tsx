@@ -1,4 +1,5 @@
 import { useHardwareKeyboardPresent } from "@/keyboard";
+import { EdgePushStage } from "@/components/edge-push-stage";
 import {
   WindowLayoutProvider,
   WindowLayoutActionsHost,
@@ -534,8 +535,9 @@ function AppContainer({ children, chromeEnabled: chromeEnabledOverride }: AppCon
 
   // Native panel gesture hosts outlive appearance keys, like native navigators.
   // Their tracked styles update in place; web numeric styles still need remounting.
+  // The surface is the edge-push stage: desktop edge zones shift it (components/edge-push-stage.tsx).
   const surface = (
-    <View style={layoutStyles.surfaceFill}>
+    <EdgePushStage style={layoutStyles.surfaceFill}>
       {workspaceChrome}
       <AddHostFlowHost />
       <WorkspaceArchiveShortcutHandler />
@@ -587,7 +589,7 @@ function AppContainer({ children, chromeEnabled: chromeEnabledOverride }: AppCon
           colors are CSS variables and themed props, which update in place, and setup changes no
           font size. */}
       <OnboardingHost />
-    </View>
+    </EdgePushStage>
   );
 
   return (

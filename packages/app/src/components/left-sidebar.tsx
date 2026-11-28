@@ -117,6 +117,9 @@ import { UsageSidebarItem, UsageSidebarRoot, useUsageSummary, useOpenSidebarUsag
 import { SidebarAgentListSkeleton } from "./sidebar-agent-list-skeleton";
 import { SidebarCalloutSlot } from "./sidebar-callout-slot";
 import { SidebarWorkspaceList } from "./sidebar-workspace-list";
+import { SidebarWorkspaceMap } from "./sidebar/sidebar-workspace-map";
+import { useSidebarViewModeStore } from "@/stores/sidebar-view-mode-store";
+import { isWeb } from "@/constants/platform";
 
 type SidebarTheme = ReturnType<typeof useUnistyles>["theme"];
 
@@ -790,7 +793,10 @@ function DesktopSidebar({
   overlay,
 }: DesktopSidebarProps) {
   const ownsTopLeft = useOwnsWindowChromeCorner("top-left");
+  const sidebarViewMode = useSidebarViewModeStore((state) => state.mode);
+  const showSidebarMap = sidebarViewMode === "map" && isWeb;
   const hasActiveHostFilter = useSidebarViewStore((state) => state.hostFilters.length > 0);
+  const sidebarLoading = isInitialLoad && !hasActiveHostFilter;
   const setSidebarWidth = usePanelStore((state) => state.setSidebarWidth);
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -935,9 +941,17 @@ function DesktopSidebar({
 
           <SidebarViewSlot dismiss={closeSidebar}>
             <SidebarToastRegion active={active}>
-              {isInitialLoad && !hasActiveHostFilter ? (
-                <SidebarAgentListSkeleton />
-              ) : (
+              {sidebarLoading ? <SidebarAgentListSkeleton /> : null}
+              {!sidebarLoading && showSidebarMap ? (
+                <View style={staticStyles.desktopSidebar}>
+                  {workspacesSectionHeaderElement}
+                  <SidebarWorkspaceMap
+                    projects={pinnedGroups.unpinnedProjects}
+                    workspaceEntriesByKey={workspaceEntriesByKey}
+                  />
+                </View>
+              ) : null}
+              {!sidebarLoading && !showSidebarMap ? (
                 <SidebarWorkspaceList
                   collapsedProjectKeys={collapsedProjectKeys}
                   onToggleProjectCollapsed={toggleProjectCollapsed}
@@ -958,7 +972,7 @@ function DesktopSidebar({
                   dragGestureHostActive={active}
                   listHeaderComponent={workspacesSectionHeaderElement}
                 />
-              )}
+              ) : null}
               <SidebarSelectionHost active={active} workspaceEntriesByKey={workspaceEntriesByKey} />
             </SidebarToastRegion>
           </SidebarViewSlot>
@@ -992,6 +1006,7 @@ function DesktopSidebar({
 function WorkspacesSectionHeader() {
   return (
     <SidebarSectionHeader title="Workspaces">
+      {isWeb ? <SidebarViewModeToggle /> : null}
       <Tooltip delayDuration={300}>
         <TooltipTrigger asChild>
           <View>
@@ -1003,6 +1018,21 @@ function WorkspacesSectionHeader() {
         </TooltipContent>
       </Tooltip>
     </SidebarSectionHeader>
+  );
+}
+
+/** Switches the desktop sidebar between the list and the 2D map. */
+function SidebarViewModeToggle() {
+  const mode = useSidebarViewModeStore((state) => state.mode);
+  const toggleMode = useSidebarViewModeStore((state) => state.toggleMode);
+  return (
+    <Pressable
+      onPress={toggleMode}
+      testID="sidebar-view-mode-toggle"
+      accessibilityLabel="Switch view"
+    >
+      <Text style={styles.viewModeToggleText}>{mode === "map" ? "List" : "2D"}</Text>
+    </Pressable>
   );
 }
 
@@ -1021,6 +1051,11 @@ const staticStyles = RNStyleSheet.create({
 });
 
 const styles = StyleSheet.create((theme) => ({
+  viewModeToggleText: {
+    color: theme.colors.foregroundMuted,
+    fontSize: theme.fontSize.sm,
+    paddingHorizontal: theme.spacing[1],
+  },
   // The rows start flush: the chrome row, drag strip, or top band above them gives the inset.
   sidebarHeaderGroup: {
     gap: 2,
