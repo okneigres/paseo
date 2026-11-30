@@ -55,7 +55,22 @@ A separate process that gives out extra pairing links with limited visibility.
     (`packages/protocol/src/connection-offer.ts`), so a transparent man-in-the-middle proxy is not
     possible. The filter decrypts and re-encrypts traffic.
 - One filter serves several pairing links, each with its own rules.
-- Rules live in a config file on the filter's machine.
+- Rules live in a YAML config file on the filter's machine. Changes apply after a restart of the
+  filter.
+- One filter serves one daemon in the first version.
+- Commands:
+  - `filter create` writes the config with an example and lists every project (by full path) and
+    provider the daemon has in an `example` section. `*` in a rule means everything available.
+  - `filter add` creates a new pairing link (its own key and `serverId`) and appends an entry to the
+    config. There can be any number of entries.
+  - `filter serve` serves all links.
+  - Run: `npm run filter -- -c <config> <command>`.
+- Implementation (v1): `packages/filter`. `src/rules.ts` is the exhaustive table, generated once
+  from the daemon's permission table. `src/policy.ts` scopes `scope` messages by absolute paths,
+  `provider` / `model` fields and remembered ids. `src/serve.ts` bridges each consumer to its own
+  daemon connection. The daemon side pieces come from `@getpaseo/server/relay-ingress`.
+- Known gap: a refused request is dropped without a reply, so the consumer waits until its
+  timeout.
 - Restriction means hide and deny:
   - lists of projects, workspaces, agents, providers and models are filtered before they reach the
     consumer;

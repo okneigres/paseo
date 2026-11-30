@@ -1,0 +1,26 @@
+{
+  "name": "@getpaseo/filter",
+  "version": "0.18.1",
+  "private": true,
+  "description": "Extra pairing links to a Paseo daemon that see only the allowed projects, providers and models",
+  "bin": {
+    "paseo-filter": "bin/paseo-filter"
+  },
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json --incremental false",
+    "typecheck": "tsgo --noEmit",
+    "test": "vitest run src",
+    "filter": "tsx src/cli.ts"
+  },
+  "dependencies": {
+    "@getpaseo/client": "0.18.1",
+    "@getpaseo/protocol": "0.18.1",
+    "@getpaseo/relay": "0.18.1",
+    "@getpaseo/server": "0.18.1",
+    "commander": "^12.0.0",
+    "pino": "^10.2.0",
+    "yaml": "^2.8.4",
+    "zod": "^4.4.3"
+  }
+}
