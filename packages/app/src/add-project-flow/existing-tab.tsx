@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import { FormTextInput } from "@/components/ui/form-field";
 import { isWeb } from "@/constants/platform";
 import { ICON_SIZE, type Theme } from "@/styles/theme";
-import { shortenPath } from "@/utils/shorten-path";
 import type { AddProjectActions } from "./use-add-project-actions";
 import type { AddProjectFlowState, AddProjectHost } from "./model";
 import { pathBaseName } from "./options";
@@ -46,11 +45,11 @@ export function useExistingTab(input: {
   const rows = useMemo<ResultRow[]>(
     () =>
       paths.map((option) => {
-        const shortPath = shortenPath(option.path);
+        const fullPath = option.path;
         return {
           id: option.path,
-          title: option.kind === "path" ? shortPath : pathBaseName(option.path),
-          subtitle: option.kind === "path" ? "Open this path" : shortPath,
+          title: option.kind === "path" ? fullPath : pathBaseName(option.path),
+          subtitle: option.kind === "path" ? "Open this path" : fullPath,
           icon: Folder,
           testID: `add-project-flow-folder-${encodeURIComponent(option.path)}`,
         };

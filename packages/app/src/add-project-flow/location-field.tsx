@@ -6,7 +6,6 @@ import { buildProjectPickerOptions } from "@/components/project-picker-options";
 import { Combobox, type ComboboxOption } from "@/components/ui/combobox";
 import { FieldTrigger } from "@/screens/new-workspace/form/field-trigger";
 import { ICON_SIZE, type Theme } from "@/styles/theme";
-import { shortenPath } from "@/utils/shorten-path";
 import { buildSuggestedParentDirectories } from "./options";
 import { useDirectorySearch } from "./searches";
 
@@ -59,7 +58,7 @@ export function LocationField({
       pickerOptions.map(
         (option): ComboboxOption => ({
           id: option.path,
-          label: shortenPath(option.path),
+          label: option.path,
           description: option.kind === "path" ? "Use this folder" : undefined,
           kind: "directory",
         }),
@@ -83,7 +82,7 @@ export function LocationField({
         label="Location"
         accessibilityLabel="Project location"
         icon={locationIcon}
-        value={shortenPath(destination)}
+        value={destination || "Choose a folder"}
         onPress={handleOpen}
         disabled={disabled}
         testID={testID}

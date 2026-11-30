@@ -43,7 +43,8 @@ export function useNewFolderTab(input: {
       nameError,
       primary: {
         label: "Create project",
-        submit: canCreate && previewName ? () => actions.createFolder(name, location) : null,
+        submit:
+          canCreate && previewName && location ? () => actions.createFolder(name, location) : null,
       },
     }),
     [actions, canCreate, location, name, nameError, previewName],

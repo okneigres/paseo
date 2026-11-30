@@ -64,25 +64,18 @@ export function joinDirectoryPath(parent: string, name: string): string {
 }
 
 export function buildSuggestedParentDirectories(projectPaths: string[]): string[] {
-  const values = [
-    ...projectPaths.flatMap((path) => {
-      const parent = parentDirectory(path);
-      return parent ? [parent] : [];
-    }),
-    "~/dev",
-    "~/Developer",
-    "~/src",
-    "~/projects",
-    "~/workspace",
-    "~",
-  ];
+  const values = projectPaths.flatMap((path) => {
+    const parent = parentDirectory(path);
+    return parent ? [parent] : [];
+  });
   return [...new Set(values)];
 }
 
 /**
  * Where a new folder or clone goes when the user has not picked a location on this host: the last
- * one used, else the parent of a recent project, else home. Only folders known to exist qualify;
- * guesses like `~/dev` stay suggestions in the Location picker.
+ * one used, else the parent of a recent project, else nothing (the user picks one). Locations are
+ * always full paths: `~` would be read on the daemon's host while the dialog runs on another, so a
+ * remembered `~...` from earlier versions is ignored.
  */
 export function defaultProjectLocation(input: {
   remembered: string | undefined;
@@ -91,7 +84,8 @@ export function defaultProjectLocation(input: {
   const projectParent = input.projectPaths
     .map(parentDirectory)
     .find((parent): parent is string => parent !== null);
-  return input.remembered ?? projectParent ?? "~";
+  const remembered = input.remembered?.startsWith("~") ? undefined : input.remembered;
+  return remembered ?? projectParent ?? "";
 }
 
 /** The folder a clone of `nameWithOwner` checks out into; the host drops a trailing `.git`. */

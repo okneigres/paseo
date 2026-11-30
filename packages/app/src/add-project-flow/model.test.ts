@@ -205,12 +205,16 @@ describe("Add Project options", () => {
   });
 
   it("defaults the location to a folder that exists", () => {
-    expect(defaultProjectLocation({ remembered: undefined, projectPaths: [] })).toBe("~");
+    expect(defaultProjectLocation({ remembered: undefined, projectPaths: [] })).toBe("");
     expect(defaultProjectLocation({ remembered: undefined, projectPaths: ["/code/app"] })).toBe(
       "/code",
     );
+    expect(defaultProjectLocation({ remembered: "/work", projectPaths: ["/code/app"] })).toBe(
+      "/work",
+    );
+    // a `~` location is read on the daemon's host, not this one: never reused
     expect(defaultProjectLocation({ remembered: "~/work", projectPaths: ["/code/app"] })).toBe(
-      "~/work",
+      "/code",
     );
   });
 
@@ -220,7 +224,7 @@ describe("Add Project options", () => {
     expect(parentDirectory("\\\\nas\\work")).toBeNull();
     expect(parentDirectory("\\\\nas\\work\\app")).toBe("\\\\nas\\work");
     expect(defaultProjectLocation({ remembered: undefined, projectPaths: ["\\\\nas\\work"] })).toBe(
-      "~",
+      "",
     );
     expect(parentDirectory("/code/app")).toBe("/code");
     expect(joinDirectoryPath("C:\\", "new-project")).toBe("C:\\new-project");

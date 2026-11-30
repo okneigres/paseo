@@ -117,7 +117,7 @@ export function useCloneTab(input: {
       destination,
       primary: {
         label: "Clone project",
-        submit: repository ? () => actions.clone(repository, location) : null,
+        submit: repository && location ? () => actions.clone(repository, location) : null,
       },
     };
   }, [
