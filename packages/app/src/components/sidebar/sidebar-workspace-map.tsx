@@ -11,7 +11,9 @@ import {
 import { createPortal } from "react-dom";
 import { ScrollView, Text, View, type LayoutChangeEvent } from "react-native";
 import { EditingTextInput } from "@/components/ui/text-input";
-import { StyleSheet } from "react-native-unistyles";
+import { Pencil } from "lucide-react-native";
+import { useSidebarWorkspaceRename } from "@/workspace-rename";
+import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { PressHighlight as Pressable } from "@/components/ui/press-highlight";
 import { isWeb } from "@/constants/platform";
 import type {
@@ -653,20 +655,46 @@ function FlyRow({
     () => navigateToWorkspace({ serverId: placement.serverId, workspaceId: placement.workspaceId }),
     [placement.serverId, placement.workspaceId],
   );
+  // Rename the same way the list does: in place on wide pointer layouts, in the modal otherwise.
+  const rename = useSidebarWorkspaceRename({
+    serverId: placement.serverId,
+    workspaceId: placement.workspaceId,
+    workspaceKey: placement.workspaceKey,
+    name: entry?.name ?? placement.name,
+    title: entry?.title ?? null,
+  });
   const bucket = entry?.statusBucket;
   const dot = bucket && bucket !== "done" ? dotStyle(bucket as DotBucket) : styles.dotIdle;
   return (
-    <Pressable style={[styles.flyRow, isActive && styles.flyRowActive]} onPress={handlePress}>
-      <View style={[styles.dot, dot]} />
-      <Text style={styles.flyName} numberOfLines={1}>
-        {entry?.name ?? placement.name}
-      </Text>
-      <Text style={styles.flyHost} numberOfLines={1}>
-        {hostLabel}
-      </Text>
-    </Pressable>
+    <>
+      <Pressable style={[styles.flyRow, isActive && styles.flyRowActive]} onPress={handlePress}>
+        <View style={[styles.dot, dot]} />
+        {rename.titleEditor ?? (
+          <Text style={styles.flyName} numberOfLines={1}>
+            {entry?.name ?? placement.name}
+          </Text>
+        )}
+        <Text style={styles.flyHost} numberOfLines={1}>
+          {hostLabel}
+        </Text>
+        <Pressable
+          onPress={rename.begin}
+          style={styles.flyRename}
+          accessibilityLabel="Rename workspace"
+          testID={`sidebar-map-rename-${placement.workspaceKey}`}
+        >
+          <ThemedPencil size={12} uniProps={foregroundMutedColorMapping} />
+        </Pressable>
+      </Pressable>
+      {rename.modal}
+    </>
   );
 }
+
+const ThemedPencil = withUnistyles(Pencil);
+const foregroundMutedColorMapping = (theme: { colors: { foregroundMuted: string } }) => ({
+  color: theme.colors.foregroundMuted,
+});
 
 function dotStyle(bucket: DotBucket) {
   switch (bucket) {
@@ -769,6 +797,7 @@ const styles = StyleSheet.create((theme) => ({
   },
   flyRowActive: { backgroundColor: theme.colors.surfaceSidebarSelected },
   flyName: { flex: 1, color: theme.colors.foreground, fontSize: theme.fontSize.sm },
+  flyRename: { paddingHorizontal: 2, paddingVertical: 1 },
   flyHost: { color: theme.colors.foregroundMuted, fontSize: 11 },
   ghost: {
     position: "fixed" as "absolute",
