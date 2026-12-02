@@ -139,7 +139,11 @@ describe("host browser proxy partitions cleanup", () => {
         [...derived, diskPartition, "persist:foreign"],
       );
 
-      expect(requested).toEqual(["persist:paseo-browser", expectedRuntimePartition, diskPartition]);
+      expect(requested).toEqual([
+        "persist:paseo-browser-fresh",
+        expectedRuntimePartition,
+        diskPartition,
+      ]);
     } finally {
       rmSync(tmpDir, { recursive: true, force: true });
     }
