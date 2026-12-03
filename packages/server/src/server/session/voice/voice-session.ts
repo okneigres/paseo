@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { v4 as uuidv4 } from "uuid";
 import { z } from "zod";
@@ -135,6 +135,7 @@ export interface VoiceSessionHost {
   reloadAgentSession(
     agentId: string,
     overrides: Partial<AgentSessionConfig>,
+    options?: { requireVoiceSpeak?: boolean },
   ): Promise<ManagedAgent>;
   sendSpokenInput(agentId: string, text: string): Promise<void>;
   interruptAgentIfRunning(agentId: string): Promise<void>;
@@ -524,7 +525,9 @@ export class VoiceSession {
         { agentId, elapsedMs: Date.now() - startedAt },
         "enableVoiceModeForAgent.reloadAgentSession.start",
       );
-      const refreshed = await this.host.reloadAgentSession(agentId, refreshOverrides);
+      const refreshed = await this.host.reloadAgentSession(agentId, refreshOverrides, {
+        requireVoiceSpeak: true,
+      });
       this.sessionLogger.info(
         { agentId, refreshedAgentId: refreshed.id, elapsedMs: Date.now() - startedAt },
         "enableVoiceModeForAgent.reloadAgentSession.done",
@@ -547,6 +550,9 @@ export class VoiceSession {
       return;
     }
 
+    this.unregisterVoiceSpeakHandler?.(agentId);
+    this.unregisterVoiceCallerContext?.(agentId);
+
     if (restoreAgentConfig && this.voiceModeBaseConfig) {
       const baseConfig = this.voiceModeBaseConfig;
       try {
@@ -561,8 +567,6 @@ export class VoiceSession {
       }
     }
 
-    this.unregisterVoiceSpeakHandler?.(agentId);
-    this.unregisterVoiceCallerContext?.(agentId);
     this.voiceModeBaseConfig = null;
     this.voiceModeAgentId = null;
   }
@@ -755,7 +759,8 @@ export class VoiceSession {
           return;
         }
         if (text) {
-          this.keepRecoveredText(turn.id, text);
+          // The copy is written alongside the delivery; keepRecoveredText logs its own failures.
+          void this.keepRecoveredText(turn.id, text);
           if (turn.startedAt >= stale) {
             await this.handleTranscriptionResultPayload({
               text: `[Dictation recovered after an interruption] ${text}`,
@@ -772,11 +777,11 @@ export class VoiceSession {
     }
   }
 
-  private keepRecoveredText(turnId: string, text: string): void {
+  private async keepRecoveredText(turnId: string, text: string): Promise<void> {
     try {
       const directory = join(paseoHome(), "voice-recovered");
-      mkdirSync(directory, { recursive: true });
-      writeFileSync(
+      await mkdir(directory, { recursive: true });
+      await writeFile(
         join(directory, `${new Date().toISOString().replace(/[:.]/g, "_")}-${turnId}.txt`),
         `${text}\n`,
       );

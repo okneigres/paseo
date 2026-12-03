@@ -11,7 +11,7 @@ import {
   Settings,
 } from "lucide-react-native";
 import { withUnistyles } from "react-native-unistyles";
-import { HostStatusDotSlot } from "@/components/hosts/host-picker";
+import { HostStatusIcon } from "@/hosts/host-status-icon";
 import type { SidebarFooterAction } from "@/components/sidebar-footer-layout";
 import {
   DropdownMenu,
@@ -256,7 +256,10 @@ function HostRow({
     () => onOpenHostSettings(serverId),
     [onOpenHostSettings, serverId],
   );
-  const leading = useMemo(() => <HostStatusDotSlot serverId={serverId} />, [serverId]);
+  const leading = useMemo(
+    () => <HostStatusIcon serverId={serverId} size="sm" backdrop="surface1" />,
+    [serverId],
+  );
   return (
     <DropdownMenuItem
       testID={`sidebar-host-row-${serverId}`}

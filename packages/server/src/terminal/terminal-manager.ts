@@ -14,6 +14,7 @@ import { type CaptureTerminalLinesResult } from "./terminal-capture.js";
 import { randomBytes, randomUUID } from "node:crypto";
 import { resolve, sep } from "node:path";
 import { assertAbsolutePath, isSameOrDescendantPath } from "../server/path-utils.js";
+import type { TerminalDefaultColors } from "@getpaseo/protocol/messages";
 import type { TerminalActivity, TerminalActivityState } from "@getpaseo/protocol/terminal-activity";
 import { deriveTerminalActivityStatusBucket } from "@getpaseo/protocol/terminal-activity";
 
@@ -80,6 +81,7 @@ export interface TerminalManager {
     name?: string;
     title?: string;
     env?: Record<string, string>;
+    defaultColors?: TerminalDefaultColors;
     command?: string;
     args?: string[];
     rows?: number;
@@ -375,6 +377,7 @@ export function createTerminalManager(
       name?: string;
       title?: string;
       env?: Record<string, string>;
+      defaultColors?: TerminalDefaultColors;
       command?: string;
       args?: string[];
       rows?: number;
@@ -411,6 +414,7 @@ export function createTerminalManager(
             id: terminalId,
             cwd: options.cwd,
             workspaceId: options.workspaceId,
+            defaultColors: options.defaultColors,
             name: options.name ?? defaultName,
             ...optionalCreateFields(options),
             ...(mergedEnv ? { env: mergedEnv } : {}),

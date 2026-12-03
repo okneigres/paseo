@@ -11,6 +11,7 @@ import {
   FolderGit2,
   Monitor,
 } from "lucide-react-native";
+import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import type { SidebarSurfaceBackdrop } from "@/styles/surface-backdrop";
 import {
   WorkspaceMetaRow,
@@ -62,17 +63,20 @@ const ThemedCircleAlert = withUnistyles(CircleAlert);
 const ThemedMonitor = withUnistyles(Monitor);
 const ThemedFolder = withUnistyles(Folder);
 const ThemedFolderGit2 = withUnistyles(FolderGit2);
+const ThemedLoadingSpinner = withUnistyles(LoadingSpinner);
 
 export function SidebarWorkspaceRowFrame({
   workspace,
   isDragging = false,
   isEditingTitle = false,
+  showArchiveIndicator = false,
   children,
 }: {
   workspace: SidebarWorkspaceEntry;
   isDragging?: boolean;
   /** Hover would fade the kebab in over the title being edited and open the hover card. */
   isEditingTitle?: boolean;
+  showArchiveIndicator?: boolean;
   children: (input: {
     isHovered: boolean;
     contextMenuOpen: boolean;
@@ -100,7 +104,7 @@ export function SidebarWorkspaceRowFrame({
       workspace={workspace}
       prHint={workspace.prHint}
       isDragging={isDragging}
-      disabled={contextMenuOpen || isEditingTitle}
+      disabled={contextMenuOpen || isEditingTitle || showArchiveIndicator}
     >
       {children({
         isHovered: isHovered && !contextMenuOpen && !isDragging && !isEditingTitle,
@@ -132,6 +136,7 @@ export const SidebarWorkspaceRowContent = memo(function SidebarWorkspaceRowConte
   isHovered,
   isLoading,
   isCreating = false,
+  showArchiveIndicator = false,
   shortcutNumber = null,
   showShortcutBadge = false,
   reserveIdleStatusIndicatorSpace = true,
@@ -153,6 +158,8 @@ export const SidebarWorkspaceRowContent = memo(function SidebarWorkspaceRowConte
   isHovered: boolean;
   isLoading: boolean;
   isCreating?: boolean;
+  /** Dims the row's status, title, and metadata while keeping the trailing spinner crisp. */
+  showArchiveIndicator?: boolean;
   shortcutNumber?: number | null;
   showShortcutBadge?: boolean;
   /** Keep the empty leading slot when the workspace has no active status. */
@@ -173,8 +180,17 @@ export const SidebarWorkspaceRowContent = memo(function SidebarWorkspaceRowConte
       styles.workspaceBranchText,
       isHovered && styles.workspaceBranchTextHovered,
       isCreating && styles.workspaceBranchTextCreating,
+      showArchiveIndicator && styles.workspaceBranchTextArchiving,
     ],
-    [isHovered, isCreating],
+    [isHovered, isCreating, showArchiveIndicator],
+  );
+  const leadingWrapperStyle = useMemo(
+    () => [styles.workspaceLeadingGroup, showArchiveIndicator && styles.archivingDimmed],
+    [showArchiveIndicator],
+  );
+  const metaWrapperStyle = useMemo(
+    () => (showArchiveIndicator ? styles.archivingDimmed : undefined),
+    [showArchiveIndicator],
   );
 
   // Every row leads with the workspace's own status; the row that stands in for its project row
@@ -201,7 +217,7 @@ export const SidebarWorkspaceRowContent = memo(function SidebarWorkspaceRowConte
   return (
     <View style={styles.workspaceRowContent}>
       <View style={styles.workspaceRowMain}>
-        <View style={styles.workspaceLeadingGroup}>{leadingVisual}</View>
+        <View style={leadingWrapperStyle}>{leadingVisual}</View>
         <View style={styles.workspaceContentColumn}>
           <View style={styles.workspaceTitleRow}>
             {titleEditor ? (
@@ -222,17 +238,19 @@ export const SidebarWorkspaceRowContent = memo(function SidebarWorkspaceRowConte
             )}
             <View style={sidebarWorkspaceRowStyles.rowRight}>{children}</View>
           </View>
-          <WorkspaceMetaRow
-            backdrop={backdrop}
-            currentBranch={workspace.currentBranch}
-            // The header row names its project in the title; the host sits ahead of every title.
-            projectName={projectNamePrefix ? null : leadingProjectName}
-            hostBadge={null}
-            prHint={workspace.prHint}
-            serviceSummary={serviceSummary}
-            labels={labels}
-            workspace={workspace}
-          />
+          <View style={metaWrapperStyle}>
+            <WorkspaceMetaRow
+              backdrop={backdrop}
+              currentBranch={workspace.currentBranch}
+              // The header row names its project in the title; the host sits ahead of every title.
+              projectName={projectNamePrefix ? null : leadingProjectName}
+              hostBadge={null}
+              prHint={workspace.prHint}
+              serviceSummary={serviceSummary}
+              labels={labels}
+              workspace={workspace}
+            />
+          </View>
         </View>
       </View>
       {showShortcutBadge && shortcutNumber !== null ? (
@@ -607,6 +625,7 @@ export function resolveTrailingActionVisibility({
   isHovered,
   isTouchPlatform,
   showShortcut,
+  showArchiveIndicator = false,
 }: {
   workspace: SidebarWorkspaceEntry;
   trailing: SidebarWorkspaceTrailing;
@@ -614,19 +633,42 @@ export function resolveTrailingActionVisibility({
   isHovered: boolean;
   isTouchPlatform: boolean;
   showShortcut: boolean;
+  showArchiveIndicator?: boolean;
 }): {
   trailingPresentation: SidebarWorkspaceTrailingPresentation;
   showKebab: boolean;
   showArchiveButton: boolean;
+  showArchivingSpinner: boolean;
   showScrim: boolean;
   renderSlot: boolean;
   reserveSlotWidth: boolean;
 } {
   const hasTrailing = hasSidebarWorkspaceTrailing({ workspace, trailing });
-  const showKebab = Boolean(hasArchiveAction && (isHovered || isTouchPlatform)) && !showShortcut;
-  // Touch permanently replaces the stats with the menu. Only temporary shortcut hints
-  // conceal content while retaining its width, so desktop rows do not shift.
-  const hasContent = hasTrailing && !(hasArchiveAction && isTouchPlatform);
+  const allowRowActions = hasArchiveAction;
+  // Touch permanently replaces the stats with the menu. Only temporary shortcut hints and the
+  // archiving spinner conceal content while retaining its width, so desktop rows do not shift.
+  const hasContent = hasTrailing && !(allowRowActions && isTouchPlatform);
+  // The slot only holds width for something that permanently sits in it. Trailing content
+  // does; the kebab only does on touch, where there is no hover for it to appear on and so
+  // no scrim to let it overlay the title. Keeping this invariant across archiving ensures the
+  // title column never changes width.
+  const reserveSlotWidth = hasContent || (allowRowActions && isTouchPlatform);
+
+  if (showArchiveIndicator) {
+    return {
+      trailingPresentation: hasContent ? "hidden" : "absent",
+      showKebab: false,
+      showArchiveButton: false,
+      showArchivingSpinner: true,
+      // On a pointer row without trailing content, scrim the title tail behind the spinner
+      // using the row's current backdrop so the title never reflows.
+      showScrim: !hasContent && !isTouchPlatform,
+      renderSlot: true,
+      reserveSlotWidth,
+    };
+  }
+
+  const showKebab = Boolean(allowRowActions && (isHovered || isTouchPlatform)) && !showShortcut;
   let trailingPresentation: SidebarWorkspaceTrailingPresentation = "absent";
   if (hasContent) trailingPresentation = showShortcut ? "hidden" : "visible";
   return {
@@ -635,16 +677,13 @@ export function resolveTrailingActionVisibility({
     // One-click archive is a pointer affordance: on touch it would sit a few pixels from the
     // kebab and turn a miss into an archive.
     showArchiveButton: showKebab && isHovered && !isTouchPlatform,
+    showArchivingSpinner: false,
     // The scrim paints the row's own hover background, so it can only be drawn on a hovered
     // row — over an unhovered one the gradient fades to the wrong color. That is also why
     // touch, which shows the kebab without ever hovering, never gets one.
     showScrim: showKebab && isHovered,
-    renderSlot: hasArchiveAction || hasTrailing,
-    // The slot only holds width for something that permanently sits in it. Trailing content
-    // does; the kebab only does on touch, where there is no hover for it to appear on and so
-    // no scrim to let it overlay the title. Everywhere else the width goes back to the title
-    // and the kebab fades in over its tail.
-    reserveSlotWidth: hasContent || (hasArchiveAction && isTouchPlatform),
+    renderSlot: allowRowActions || hasTrailing,
+    reserveSlotWidth,
   };
 }
 
@@ -688,6 +727,7 @@ export function SidebarWorkspaceTrailingActionOverlay({
   scrimBackdrop,
   workspaceKey,
   onArchiveButtonPress,
+  showArchiveIndicator = false,
   children,
 }: {
   visible: boolean;
@@ -699,8 +739,36 @@ export function SidebarWorkspaceTrailingActionOverlay({
    * the scrim widens to cover it rather than the slot reserving its width.
    */
   onArchiveButtonPress?: () => void;
+  /** Replaces hover actions with a neutral spinner in the same trailing slot. */
+  showArchiveIndicator?: boolean;
   children: ReactNode;
 }) {
+  const { t } = useTranslation();
+  if (showArchiveIndicator) {
+    return (
+      <>
+        {scrimBackdrop ? (
+          <TrailingActionScrim
+            backdrop={scrimBackdrop}
+            width={SCRIM_WIDTH}
+            testID="sidebar-workspace-trailing-scrim"
+          />
+        ) : null}
+        <View
+          style={sidebarWorkspaceRowStyles.trailingActionOverlay}
+          testID="workspace-archive-pending-indicator"
+        >
+          <View style={styles.archivingSpinnerSlot}>
+            <ThemedLoadingSpinner
+              size={14}
+              uniProps={foregroundMutedColorMapping}
+              accessibilityLabel={t("sidebar.workspace.actions.archiving")}
+            />
+          </View>
+        </View>
+      </>
+    );
+  }
   if (!visible || !children) return null;
   return (
     <>
@@ -736,6 +804,15 @@ const styles = StyleSheet.create((theme) => ({
     alignItems: "flex-start",
     gap: theme.spacing[2],
     width: "100%",
+  },
+  archivingDimmed: {
+    opacity: 0.55,
+  },
+  archivingSpinnerSlot: {
+    width: 18,
+    height: TITLE_LINE_HEIGHT,
+    alignItems: "center",
+    justifyContent: "center",
   },
   workspaceContentColumn: {
     flex: 1,
@@ -856,6 +933,9 @@ const styles = StyleSheet.create((theme) => ({
   },
   workspaceBranchTextHovered: {
     opacity: 1,
+  },
+  workspaceBranchTextArchiving: {
+    opacity: 0.45,
   },
   statusDotNeedsInput: {
     backgroundColor: getStatusDotColor({ theme, bucket: "needs_input" }) ?? undefined,

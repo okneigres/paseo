@@ -56,3 +56,5 @@ export function findHalfHeightBrowserTileGroup(layout: WorkspaceLayout): string 
 }
 
 export const BROWSER_TILE_SIZES = TILE_SIZES;
+/** The browser tile's share of the pane it splits off, for `splitPaneEmpty`'s `newPaneShare`. */
+export const BROWSER_TILE_SHARE = TILE_SIZES[0];

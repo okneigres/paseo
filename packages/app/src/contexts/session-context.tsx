@@ -307,6 +307,16 @@ function SessionProviderInternal({ children, serverId, client }: SessionProvider
         console.warn("[Session] timeline replacement refresh failed", { serverId, error });
       });
     };
+    const onRewind = (message: SessionOutboundMessage) => {
+      if (message.type !== "agent.timeline.rewind") return;
+      const { agentId, epoch, seq, retireFromSeq } = message.payload;
+      sync.applyStreamEvent(agentId, {
+        event: { type: "rewind", retireFromSeq },
+        seq,
+        epoch,
+        timestamp: new Date(),
+      });
+    };
     const sync = getHostRuntimeStore().createViewedTimelineOwner(serverId, {
       canCheckFreshness: () =>
         client.getLastServerInfoMessage()?.features?.timelineFreshnessCheck === true,
@@ -317,6 +327,7 @@ function SessionProviderInternal({ children, serverId, client }: SessionProvider
           update: (message) => {
             if (message.type === "agent_stream") onStream(message);
             else if (message.type === "agent.timeline.replacement") onReplacement(message);
+            else if (message.type === "agent.timeline.rewind") onRewind(message);
           },
         });
         return observation;
@@ -369,6 +380,8 @@ function SessionProviderInternal({ children, serverId, client }: SessionProvider
     viewedTimelineSyncRef.current = sync;
     setViewedTimelineSync(serverId, sync);
     sync.setActive(getIsAppVisible(appStateRef.current));
+    // An online client replacement leaves isConnected unchanged, so seed each new owner.
+    sync.setConnected(client.getConnectionState().status === "connected");
     const stopObservingOpenChats = observeOpenWorkspaceAgentIds(serverId, (agentIds) =>
       sync.replaceOpenTabAgentIds(agentIds),
     );

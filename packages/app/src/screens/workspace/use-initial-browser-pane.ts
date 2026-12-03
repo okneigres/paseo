@@ -11,6 +11,7 @@ import {
   useWorkspaceLayoutStoreHydrated,
 } from "@/stores/workspace-layout-store";
 import {
+  BROWSER_TILE_SHARE,
   BROWSER_TILE_SIZES,
   findHalfHeightBrowserTileGroup,
 } from "@/screens/workspace/browser-tile-height";
@@ -59,7 +60,7 @@ export function useInitialBrowserPane(input: {
       targetPaneId,
       position: "top",
       // A quarter of the workspace height: enough for a page, the agent keeps the rest.
-      sizes: BROWSER_TILE_SIZES,
+      newPaneShare: BROWSER_TILE_SHARE,
     });
     if (!browserPaneId) {
       return;
