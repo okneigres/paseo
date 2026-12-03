@@ -88,6 +88,8 @@ export interface TerminalManager {
     activityUrl?: string | null;
     baseEnv?: Record<string, string>;
     paseoCliPath?: string | null;
+    /** Written into the emulator before the shell starts: the saved history of a restored terminal. */
+    initialOutput?: string;
   }): Promise<TerminalSession>;
   registerCwdEnv(options: { cwd: string; env: Record<string, string> }): void;
   validateTerminalActivityToken(terminalId: string, token: string): "valid" | "unknown" | "invalid";
@@ -130,6 +132,29 @@ export interface LocalTerminalManager extends TerminalManager {
   getTerminal(id: string): LocalTerminalSession | undefined;
   getTerminalProcessId(id: string): number | null;
   getTerminalActivityToken(id: string): string | null;
+}
+
+/** The create options passed through only when the caller set them. */
+function optionalCreateFields(options: {
+  title?: string;
+  command?: string;
+  args?: string[];
+  rows?: number;
+  cols?: number;
+  baseEnv?: Record<string, string>;
+  paseoCliPath?: string | null;
+  initialOutput?: string;
+}): Partial<Parameters<typeof createTerminal>[0]> {
+  return {
+    ...(options.title ? { title: options.title } : {}),
+    ...(options.command ? { command: options.command } : {}),
+    ...(options.args ? { args: options.args } : {}),
+    ...(options.rows !== undefined ? { rows: options.rows } : {}),
+    ...(options.cols !== undefined ? { cols: options.cols } : {}),
+    ...(options.baseEnv ? { baseEnv: options.baseEnv } : {}),
+    ...(options.paseoCliPath === undefined ? {} : { paseoCliPath: options.paseoCliPath }),
+    ...(options.initialOutput ? { initialOutput: options.initialOutput } : {}),
+  };
 }
 
 function createActivityToken(): string {
@@ -358,6 +383,7 @@ export function createTerminalManager(
       activityUrl?: string | null;
       baseEnv?: Record<string, string>;
       paseoCliPath?: string | null;
+      initialOutput?: string;
     }): Promise<LocalTerminalSession> {
       assertAbsolutePath(options.cwd);
 
@@ -386,14 +412,8 @@ export function createTerminalManager(
             cwd: options.cwd,
             workspaceId: options.workspaceId,
             name: options.name ?? defaultName,
-            ...(options.title ? { title: options.title } : {}),
-            ...(options.command ? { command: options.command } : {}),
-            ...(options.args ? { args: options.args } : {}),
-            ...(options.rows !== undefined ? { rows: options.rows } : {}),
-            ...(options.cols !== undefined ? { cols: options.cols } : {}),
+            ...optionalCreateFields(options),
             ...(mergedEnv ? { env: mergedEnv } : {}),
-            ...(options.baseEnv ? { baseEnv: options.baseEnv } : {}),
-            ...(options.paseoCliPath === undefined ? {} : { paseoCliPath: options.paseoCliPath }),
             activityEnv,
           }),
         );

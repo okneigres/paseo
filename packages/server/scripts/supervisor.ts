@@ -65,7 +65,8 @@ interface SupervisorOptions {
   // Closes every terminal the worker left. Runs after a kill-intent restart or stop once the
   // worker has exited (also after a forced kill), before a respawn, and on any supervisor
   // exit except a keep-terminals stop. A crash restart keeps terminals and skips it.
-  cleanupTerminals?: (log: SupervisorLifecycleLog) => Promise<void>;
+  // `when` is "before_respawn" (a restart the user asked to close terminals for) or "supervisor_exit".
+  cleanupTerminals?: (log: SupervisorLifecycleLog, when: string) => Promise<void>;
   logFile?: SupervisorLogFileOptions;
 }
 
@@ -237,7 +238,7 @@ export function runSupervisor(options: SupervisorOptions): SupervisorController 
     }
     writeLifecycleLog("Closing terminals", { when });
     try {
-      await options.cleanupTerminals(writeLifecycleLog);
+      await options.cleanupTerminals(writeLifecycleLog, when);
       writeLifecycleLog("Terminal cleanup finished", { when });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

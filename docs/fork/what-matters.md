@@ -37,10 +37,10 @@ verified since the last merges. "Where" points to the commits that built it.
 
 ## Terminals
 
-| Property                                                                                                                                                                                                 | Where                                 | Status                                                |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- | ----------------------------------------------------- |
-| Terminals keep running when the daemon restarts, crashes or updates                                                                                                                                      | upstream terminal worker (#7644)      | holds (e2e 11/11, 2026-12-03)                         |
-| After the whole host or container restarts, every terminal comes back under the same id with its name, cwd and history; a full-screen program interrupted by the restart does not leave the shell broken | `4f52e9fa9`, `28024ec4e`, `c19b524a0` | broken — removed in merge `35cf66fd8`; being restored |
+| Property                                                                                                                                                                                                 | Where                                                      | Status                                                                                                                  |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Terminals keep running when the daemon restarts, crashes or updates                                                                                                                                      | upstream terminal worker (#7644)                           | holds (e2e 11/11, 2026-12-03)                                                                                           |
+| After the whole host or container restarts, every terminal comes back under the same id with its name, cwd and history; a full-screen program interrupted by the restart does not leave the shell broken | `4f52e9fa9`, `28024ec4e`, `c19b524a0`, restored 2026-12-03 | holds — restored on top of the terminal worker (`terminal-persistence.ts`); e2e "a host crash brings the terminal back" |
 
 ## Browser
 

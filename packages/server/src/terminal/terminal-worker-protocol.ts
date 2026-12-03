@@ -38,6 +38,8 @@ export interface WorkerCreateTerminalOptions {
   // letting the worker reuse whatever it inherited at launch.
   baseEnv?: Record<string, string>;
   paseoCliPath?: string | null;
+  /** Written into the emulator before the shell starts: the saved history of a restored terminal. */
+  initialOutput?: string;
 }
 
 // Bumped when a request, response or event changes shape. The frozen envelope never changes

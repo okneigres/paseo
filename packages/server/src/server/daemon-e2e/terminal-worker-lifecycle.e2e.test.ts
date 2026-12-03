@@ -398,6 +398,42 @@ describe("terminals across daemon restarts", { timeout: 240_000 }, () => {
     await client.close();
   });
 
+  // Fork property (docs/fork/what-matters.md, Terminals): the worker dies with its host or
+  // container, but the terminal comes back under the same id with its saved history.
+  test("a host crash brings the terminal back under its id with its history", async () => {
+    const harness = await startSupervisor();
+    let client = await connect(harness);
+    const workspaceId = await createWorkspace(client, harness);
+    const terminal = await createMarkedTerminal(client, harness, workspaceId, "MARKER-HOST");
+    const historyFile = path.join(harness.home, "terminal-history", `${terminal.id}.ansi`);
+    await waitFor(
+      () => existsSync(historyFile) && readFileSync(historyFile, "utf8").includes("MARKER-HOST"),
+      "the terminal history was never saved",
+      20_000,
+    );
+    const worker = await currentWorkerRecord(harness.home);
+    const daemonPid = await daemonWorkerPid(client);
+    await client.close();
+
+    // Everything on the host dies at once: no shutdown, no cleanup.
+    for (const pid of [harness.supervisor.pid!, daemonPid, worker.pid, terminal.programPid]) {
+      try {
+        process.kill(pid, "SIGKILL");
+      } catch {
+        // already gone
+      }
+    }
+    await waitUntilGone(worker.pid, "terminal worker");
+    await waitUntilGone(harness.supervisor.pid!, "supervisor");
+
+    const next = await startSupervisor({ home: harness.home });
+    client = await connect(next);
+    const listed = await client.listTerminals(undefined, undefined, {});
+    expect(listed.terminals.map((entry) => entry.id)).toContain(terminal.id);
+    await waitForScreen(client, terminal.id, "MARKER-HOST");
+    await client.close();
+  });
+
   test("daemon.update.request restarts the daemon and keeps the terminal", async () => {
     // Fake npm only: `ls` reports this checkout as the global install at the daemon's
     // version, `install -g` does nothing, and anything else fails so real npm never runs.

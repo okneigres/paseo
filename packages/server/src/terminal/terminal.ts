@@ -165,6 +165,8 @@ export interface CreateTerminalOptions {
   // daemon's environment and its resolved Paseo CLI path.
   baseEnv?: Record<string, string>;
   paseoCliPath?: string | null;
+  /** Written into the emulator before the shell starts: the saved history of a restored terminal. */
+  initialOutput?: string;
 }
 
 function toTerminalActivity(snapshot: {
@@ -976,6 +978,9 @@ export async function createTerminal(
       }
     });
   }
+
+  // A restored terminal starts from its saved history (terminal-persistence.ts).
+  if (options.initialOutput) writeOutputToHeadless(options.initialOutput);
 
   // Pipe PTY output to terminal emulator
   ptyProcess.onData((data) => {

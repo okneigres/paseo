@@ -150,6 +150,7 @@ import { wrapSessionMessage, type SessionOutboundMessage } from "./messages.js";
 import type { TerminalManager } from "../terminal/terminal-manager.js";
 import { startWorkerTerminalManager } from "../terminal/worker-terminal-manager.js";
 import { withTerminalCreateHook } from "../terminal/terminal-create-hook.js";
+import { TERMINALS_FILE, withTerminalPersistence } from "../terminal/terminal-persistence.js";
 import { applyTerminalAgentHookSetting } from "../terminal/agent-hooks/terminal-agent-hook-setting.js";
 import { loadOrCreateDaemonKeyPair } from "./daemon-keypair.js";
 import { createRelayRuntime, type RelayRuntime } from "./relay-runtime.js";
@@ -675,13 +676,16 @@ export async function createPaseoDaemon(
   let loopbackAgentEndpoint: LoopbackAgentEndpoint | null = null;
   let workspaceRegistry: FileBackedWorkspaceRegistry | null = null;
   const terminalManager = withTerminalCreateHook(
-    await startWorkerTerminalManager({
-      paseoHome: config.paseoHome,
-      paseoVersion: daemonVersion,
-      logger,
-      getTerminalActivityUrl: () => loopbackAgentEndpoint?.getTerminalActivityUrl() ?? null,
-      eagerLaunch: !dependencies.lazyTerminalWorker,
-    }),
+    withTerminalPersistence(
+      await startWorkerTerminalManager({
+        paseoHome: config.paseoHome,
+        paseoVersion: daemonVersion,
+        logger,
+        getTerminalActivityUrl: () => loopbackAgentEndpoint?.getTerminalActivityUrl() ?? null,
+        eagerLaunch: !dependencies.lazyTerminalWorker,
+      }),
+      { path: path.join(config.paseoHome, TERMINALS_FILE), logger },
+    ),
     pluginRuntime,
   );
   applyTerminalAgentHookSetting({ store: daemonConfigStore, logger });
