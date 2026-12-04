@@ -65,6 +65,12 @@ verified since the last merges. "Where" points to the commits that built it.
 | Voice mode never drops or cuts what was said, reads each turn with two models, answers typed messages aloud, has Russian local STT (GigaAM v2) and TTS (Piper) | `fd706309e`, `725687ab7`, `7e19940d7`, `a330ece23`, `48915984b`, `8eac39601`, `894074710` | holds (dual STT, GigaAM, Piper present)                                                                                                                  |
 | The agent form is remembered per workspace; an upload whose connection dropped is retried                                                                      | `e0803da4e`, `e65899fd0`                                                                  | unchecked                                                                                                                                                |
 
+## Waiting
+
+| Property                                                                                                                                                                                            | Where                | Status |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- | ------ |
+| While an agent works, a one-button runner game shows above the composer (click or Space when focused); it pauses and hides when the agent finishes and resumes where it was; the best score is kept | `composer/wait-game` | holds  |
+
 ## Files, models, layout, other
 
 | Property                                                                                                                                                         | Where                                                           | Status                                                                        |

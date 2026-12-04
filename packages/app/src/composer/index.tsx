@@ -182,6 +182,7 @@ import { forgeItemKey } from "@/composer/attachments/forge-item-key";
 import { RestoredAttachmentPill } from "@/composer/attachments/restored-pill";
 import type { RestoredQueuedMessage } from "@/composer/queue/actions";
 import { ComposerQueueTrack } from "@/composer/queue/track";
+import { WaitGame } from "@/composer/wait-game";
 import { ComposerInputCap } from "@/composer/dock";
 import { useHostFeature } from "@/runtime/host-features";
 import { useWorkspaceAttachmentsForScopes } from "@/attachments/workspace-attachments-store";
@@ -2969,6 +2970,7 @@ function ComposerContentImpl({
           dataSet={isFullscreen ? undefined : CHAT_COLUMN_RAIL_DATASET}
         >
           <View style={inputAreaContentStyle}>
+            {!isFullscreen && hasAgent ? <WaitGame active={isAgentRunning} /> : null}
             {!isFullscreen && hasAgent && supportsQueue ? (
               <ComposerQueueTrack
                 serverId={serverId}
