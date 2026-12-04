@@ -375,3 +375,26 @@ describe("session OS notification filtering", () => {
     ]);
   });
 });
+
+describe("fork: subagent attention", () => {
+  it("never raises a system notification for a subagent", () => {
+    const recorder = createNotificationRecorder();
+    const session = {
+      agents: new Map([["agent-finished-1", { parentAgentId: "parent-1", workspaceId: "ws-1" }]]),
+      agentStreamHead: new Map(),
+      agentStreamTail: new Map(),
+      pendingPermissions: new Map(),
+    } as unknown as Parameters<typeof deliverAgentAttentionOsNotification>[0]["session"];
+    expect(
+      deliverAgentAttentionOsNotification({
+        serverId: "srv-1",
+        params: makeAgentAttentionParams("finished", 1),
+        session,
+        attentionNotified: new Map(),
+        preferences: DEFAULT_NOTIFICATION_PREFERENCES,
+        sendNotification: recorder.sendNotification,
+      }),
+    ).toBe(false);
+    expect(recorder.sent).toEqual([]);
+  });
+});

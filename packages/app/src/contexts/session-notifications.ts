@@ -132,6 +132,12 @@ export function deliverAgentAttentionOsNotification(input: {
     return false;
   }
 
+  // A subagent's attention is its parent's story. Notifying for it opens a row the user never had
+  // on screen — by the time the banner is clicked, the agent it names is archived.
+  if (input.session?.agents?.get(input.params.agentId)?.parentAgentId) {
+    return false;
+  }
+
   const timestampMs = new Date(input.params.timestamp).getTime();
   const lastNotified = input.attentionNotified.get(input.params.agentId);
   if (lastNotified && lastNotified >= timestampMs) {
