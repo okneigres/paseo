@@ -8,13 +8,13 @@ import {
 } from "./notification-preferences.js";
 
 describe("notification-preferences", () => {
-  it("defines default preferences with master, permission, error, terminalNeedsInput, and plugins on, and finished events off", () => {
+  it("defines default preferences with master, permission, error, agent finished, terminalNeedsInput, and plugins on, and terminal finished off", () => {
     expect(DEFAULT_NOTIFICATION_PREFERENCES).toEqual({
       enabled: true,
       events: {
         agentPermission: true,
         agentError: true,
-        agentFinished: false,
+        agentFinished: true,
         terminalNeedsInput: true,
         terminalFinished: false,
       },
@@ -73,20 +73,20 @@ describe("notification-preferences", () => {
 
   it("returns fresh cloned objects from normalizeNotificationPreferences so callers cannot mutate defaults", () => {
     const first = normalizeNotificationPreferences();
-    first.events.agentFinished = true;
+    first.events.terminalFinished = true;
     first.plugins.muted.push("mutated-plugin");
 
-    expect(DEFAULT_NOTIFICATION_PREFERENCES.events.agentFinished).toBe(false);
+    expect(DEFAULT_NOTIFICATION_PREFERENCES.events.terminalFinished).toBe(false);
     expect(DEFAULT_NOTIFICATION_PREFERENCES.plugins.muted).toEqual([]);
     expect(normalizeNotificationPreferences()).toEqual(DEFAULT_NOTIFICATION_PREFERENCES);
   });
 
-  it("delivers permission, error, terminal needs_input, and unmuted plugins under default preferences while blocking finished events", () => {
+  it("delivers permission, error, agent finished, terminal needs_input, and unmuted plugins under default preferences while blocking terminal finished", () => {
     const prefs = DEFAULT_NOTIFICATION_PREFERENCES;
 
     expect(shouldDeliverNotification(prefs, { kind: "agent", reason: "permission" })).toBe(true);
     expect(shouldDeliverNotification(prefs, { kind: "agent", reason: "error" })).toBe(true);
-    expect(shouldDeliverNotification(prefs, { kind: "agent", reason: "finished" })).toBe(false);
+    expect(shouldDeliverNotification(prefs, { kind: "agent", reason: "finished" })).toBe(true);
     expect(shouldDeliverNotification(prefs, { kind: "terminal", reason: "needs_input" })).toBe(
       true,
     );

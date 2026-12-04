@@ -62,13 +62,13 @@ describe("notifications settings model", () => {
   it("updates individual built-in event switches without mutating other preferences", () => {
     const next = setNotificationEventEnabled(
       DEFAULT_NOTIFICATION_PREFERENCES,
-      "agentFinished",
+      "terminalFinished",
       true,
     );
-    expect(next.events.agentFinished).toBe(true);
+    expect(next.events.terminalFinished).toBe(true);
     expect(next.events.agentPermission).toBe(true);
     expect(next.events.agentError).toBe(true);
-    expect(DEFAULT_NOTIFICATION_PREFERENCES.events.agentFinished).toBe(false);
+    expect(DEFAULT_NOTIFICATION_PREFERENCES.events.terminalFinished).toBe(false);
   });
 
   it("detects when any connected host with serverInfo lacks pushNotificationPreferences", () => {

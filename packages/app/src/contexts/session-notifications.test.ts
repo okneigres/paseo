@@ -67,7 +67,7 @@ describe("session OS notification filtering", () => {
     expect(getCurrentNotificationPreferences(populatedClient)).toEqual(custom);
   });
 
-  it("with default preferences, notifies on permission, error, and terminalNeedsInput, and skips finished and terminalFinished", () => {
+  it("with default preferences, notifies on permission, error, agent finished, and terminalNeedsInput, and skips terminalFinished", () => {
     const recorder = createNotificationRecorder();
     const attentionNotified = new Map<string, number>();
     const preferences = DEFAULT_NOTIFICATION_PREFERENCES;
@@ -106,7 +106,7 @@ describe("session OS notification filtering", () => {
         preferences,
         sendNotification: recorder.sendNotification,
       }),
-    ).toBe(false);
+    ).toBe(true);
 
     expect(
       deliverTerminalAttentionOsNotification({
@@ -147,6 +147,7 @@ describe("session OS notification filtering", () => {
     expect(recorder.sent.map((item) => item.title)).toEqual([
       "Agent permission",
       "Agent error",
+      "Agent finished",
       "Terminal waiting for input",
     ]);
   });

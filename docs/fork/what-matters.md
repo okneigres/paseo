@@ -52,9 +52,9 @@ verified since the last merges. "Where" points to the commits that built it.
 
 ## Notifications
 
-| Property                                                                                                                                                                       | Where                                              | Status    |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------- | --------- |
-| Agent-attention notifications arrive even while the app is in front and the agent is open, on the client the user is on; read ones are dismissed; subagent attention stays out | `6f4cae254`, `236c73e0d`, `73004873a`, `6ec3d8718` | unchecked |
+| Property                                                                                                                                                                                                                             | Where                                                                                                                            | Status |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| Agent-attention notifications — including "agent finished" — arrive by default with sound, even while the app is in front and the agent is open, on the client the user is on; read ones are dismissed; subagent attention stays out | `6f4cae254`, `236c73e0d`, `73004873a`, `6ec3d8718`; finished-on default restored 2026-12-04 after upstream #10888 shipped it off | holds  |
 
 ## Composer and voice
 

@@ -83,19 +83,22 @@ describe("push notifications", () => {
     pushNotifications.renew("ExponentPushToken[legacy-device]");
     pushNotifications.renew("ExponentPushToken[modern-device]", DEFAULT_NOTIFICATION_PREFERENCES);
 
-    // Legacy tokens keep finished pushes and skip error pushes; modern defaults flip that.
+    // Legacy tokens keep finished pushes and skip error pushes; the fork's defaults keep finished
+    // pushes on too (agentFinished: true) and add error pushes.
     await pushNotifications.send(
       { title: "Agent finished", body: "Done" },
       { kind: "agent", reason: "finished" },
     );
-    expect(deliveries).toEqual([["ExponentPushToken[legacy-device]"]]);
+    expect(deliveries).toEqual([
+      ["ExponentPushToken[legacy-device]", "ExponentPushToken[modern-device]"],
+    ]);
 
     await pushNotifications.send(
       { title: "Agent needs attention", body: "Encountered an error." },
       { kind: "agent", reason: "error" },
     );
     expect(deliveries).toEqual([
-      ["ExponentPushToken[legacy-device]"],
+      ["ExponentPushToken[legacy-device]", "ExponentPushToken[modern-device]"],
       ["ExponentPushToken[modern-device]"],
     ]);
   });

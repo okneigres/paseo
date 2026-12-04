@@ -41,7 +41,9 @@ export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
   events: {
     agentPermission: true,
     agentError: true,
-    agentFinished: false,
+    // Fork: a finished agent is the event os must not miss (docs/fork/what-matters.md,
+    // Notifications). Upstream ships it off by default.
+    agentFinished: true,
     terminalNeedsInput: true,
     terminalFinished: false,
   },
