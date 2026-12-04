@@ -127,7 +127,20 @@ const CATALOG_DATA = [
     version: "0.1.36",
     iconId: "deepagents",
     installLink: "https://docs.langchain.com/oss/javascript/deepagents/overview",
-    command: ["npx", "-y", "deepagents-acp@0.1.36"],
+    // deepagents lists the LangChain model integrations as optional peers, so plain
+    // `npx deepagents-acp` installs none of them and every prompt fails with
+    // "Unable to import @langchain/anthropic". Ship them in the same npx install.
+    command: [
+      "npx",
+      "-y",
+      "-p",
+      "deepagents-acp@0.1.36",
+      "-p",
+      "@langchain/anthropic@^1.5.12",
+      "-p",
+      "@langchain/openai@^1.6.2",
+      "deepagents-acp",
+    ],
   },
   {
     id: "devin",

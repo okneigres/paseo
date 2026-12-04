@@ -1443,6 +1443,9 @@ function resolveOperationBaseRef(input: {
 // Untracked files count whatever `status.showUntrackedFiles` says: archive warns from this before
 // it removes a worktree, and a file nobody added yet is still work to lose.
 async function isWorkingTreeDirty(cwd: string, context?: CheckoutContext): Promise<boolean> {
+  // A checkout whose objects never arrived answers `bad object HEAD`; heal it before reading.
+  // CheckoutContext's logger has no `debug`, which the heal logs through; it heals unlogged here.
+  await fetchMissingObjectsFromRemotes(cwd);
   const { stdout } = await getRunGitCommand(context)(
     ["status", "--porcelain", "--untracked-files=normal"],
     {
@@ -1465,10 +1468,39 @@ export const PROJECT_NAME_REMOTE = "h01";
  * brings the objects without touching a single ref, so the repository heals without being reset.
  * An unreachable remote only costs its own attempt — the caller keeps whatever it had.
  */
-export async function fetchMissingObjectsFromRemotes(
+const MISSING_OBJECTS_RETRY_MS = 60_000;
+const missingObjectsInFlight = new Map<string, Promise<void>>();
+const missingObjectsLastAttempt = new Map<string, number>();
+
+export function fetchMissingObjectsFromRemotes(
   cwd: string,
   options: { logger?: Logger; timeoutMs?: number } = {},
 ): Promise<void> {
+  // Status is polled; share one in-flight heal per checkout and retry an unhealed one at most once a minute.
+  const running = missingObjectsInFlight.get(cwd);
+  if (running) return running;
+  const last = missingObjectsLastAttempt.get(cwd);
+  if (last !== undefined && Date.now() - last < MISSING_OBJECTS_RETRY_MS) {
+    return Promise.resolve();
+  }
+  const attempt = (async () => {
+    try {
+      if (await fetchMissingObjectsFromRemotesOnce(cwd, options)) {
+        missingObjectsLastAttempt.set(cwd, Date.now());
+      }
+    } finally {
+      missingObjectsInFlight.delete(cwd);
+    }
+  })();
+  missingObjectsInFlight.set(cwd, attempt);
+  return attempt;
+}
+
+/** Resolves true when the checkout was missing its HEAD commit and remotes were asked for it. */
+async function fetchMissingObjectsFromRemotesOnce(
+  cwd: string,
+  options: { logger?: Logger; timeoutMs?: number },
+): Promise<boolean> {
   const run = getRunGitCommand();
   // `HEAD` alone resolves the ref without touching its object; `^{commit}` needs the commit.
   const verify = await run(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"], {
@@ -1477,7 +1509,7 @@ export async function fetchMissingObjectsFromRemotes(
     acceptExitCodes: [0, 1, 128],
   }).catch(() => null);
   if (!verify || verify.exitCode === 0) {
-    return;
+    return false;
   }
 
   const configured = await run(["config", "--get-regexp", "^remote\\..*\\.url$"], {
@@ -1502,6 +1534,7 @@ export async function fetchMissingObjectsFromRemotes(
       options.logger?.debug({ err: error, cwd, url }, "Could not fetch missing objects");
     }
   }
+  return true;
 }
 
 export async function getProjectNameRemoteUrl(

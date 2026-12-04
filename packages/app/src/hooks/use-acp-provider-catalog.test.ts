@@ -127,6 +127,18 @@ describe("ACP provider catalog", () => {
     });
   });
 
+  it("installs DeepAgents' optional LangChain model integrations with its ACP server", () => {
+    // deepagents declares @langchain/anthropic and @langchain/openai as optional peers, so npm
+    // skips them on `npx deepagents-acp` and every prompt fails to import a model provider.
+    const { command } = findProvider("deepagents");
+
+    expect(command.slice(0, 2)).toEqual(["npx", "-y"]);
+    expect(command).toContain("deepagents-acp@0.1.36");
+    expect(command).toContain("@langchain/anthropic@^1.5.12");
+    expect(command).toContain("@langchain/openai@^1.6.2");
+    expect(command.at(-1)).toBe("deepagents-acp");
+  });
+
   it("preserves provider env in the daemon config patch", () => {
     const patch = buildAcpProviderConfigPatch(findProvider("auggie"));
 
