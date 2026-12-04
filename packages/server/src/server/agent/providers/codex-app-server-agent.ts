@@ -5,6 +5,7 @@ import { CodexBackgroundInventory } from "./codex/background-inventory.js";
 import {
   AgentTurnStartCanceledError,
   getAgentStreamEventTurnId,
+  type AgentCreateConfigUnattendedInput,
   type AgentPermissionAction,
   type AgentCapabilityFlags,
   type AgentClient,
@@ -48,6 +49,7 @@ import {
   RewindNotAppliedError,
 } from "../agent-sdk-types.js";
 import { importSessionFromPersistence } from "../provider-session-import.js";
+import { isDefaultAgentCreateConfigUnattended } from "../create-agent-mode.js";
 import { runProviderRefreshActivity } from "../provider-refresh-deadline.js";
 import type { Logger } from "pino";
 
@@ -3897,6 +3899,8 @@ export class CodexAppServerAgentSession implements AgentSession {
   >();
   private nextTerminalInteractionOrdinal = 0;
   private emittedTerminalInteractionKeys = new Set<string>();
+  // Shell calls can outlive the foreground turn that started them.
+  private readonly runningShellTurnIds = new Map<string, string>();
   private emittedExecCommandStartedCallIds = new Set<string>();
   private emittedExecCommandCompletedCallIds = new Set<string>();
   private emittedItemStartedIds = new Set<string>();
@@ -4185,6 +4189,7 @@ export class CodexAppServerAgentSession implements AgentSession {
   private handleUnexpectedTermination(error: Error): void {
     this.connectionState = "disconnected";
     this.background.stop();
+    this.runningShellTurnIds.clear();
     const hasActiveRootTurn = this.activeForegroundTurnId !== null || this.currentTurnId !== null;
     this.clearPendingPermissions({ preservePlanApprovals: !hasActiveRootTurn });
     if (hasActiveRootTurn) {
@@ -5616,6 +5621,7 @@ export class CodexAppServerAgentSession implements AgentSession {
             this.supportsInstructionSnapshots,
           );
           this.currentThreadId = threadId;
+          this.runningShellTurnIds.clear();
           // Codex writes a forked thread's rollout when it forks it, even before any turn.
           this.savedThreadId = threadId;
           this.cachedRuntimeInfo = null;
@@ -5909,6 +5915,7 @@ export class CodexAppServerAgentSession implements AgentSession {
 
   private async disposeClient(): Promise<void> {
     this.background.stop();
+    this.runningShellTurnIds.clear();
     const client = this.client;
     this.connectionState = "disconnected";
     this.currentTurnId = null;
@@ -6246,7 +6253,20 @@ export class CodexAppServerAgentSession implements AgentSession {
   }
 
   private notifySubscribers(event: AgentStreamEvent): void {
-    const turnId = getAgentStreamEventTurnId(event) ?? this.activeForegroundTurnId;
+    let turnId = getAgentStreamEventTurnId(event) ?? this.activeForegroundTurnId;
+    if (
+      event.type === "timeline" &&
+      event.item.type === "tool_call" &&
+      event.item.detail.type === "shell"
+    ) {
+      const { callId, status } = event.item;
+      turnId = this.runningShellTurnIds.get(callId) ?? turnId;
+      if (status === "running" && turnId) {
+        this.runningShellTurnIds.set(callId, turnId);
+      } else {
+        this.runningShellTurnIds.delete(callId);
+      }
+    }
     const tagged = turnId ? { ...event, turnId } : event;
     if (this.startupEvents) {
       this.startupEvents.push(tagged);
@@ -8248,9 +8268,18 @@ const lookupLatestCodexRelease: LatestReleaseLookup = async ({ executablePath, s
   return tag.replace(/^rust-v/, "");
 };
 
+function isCodexCreateConfigUnattended(input: AgentCreateConfigUnattendedInput): boolean {
+  return (
+    isDefaultAgentCreateConfigUnattended(input) ||
+    input.config.providerOptions?.approval_policy === "never" ||
+    input.config.providerOptions?.sandbox_mode === "danger-full-access"
+  );
+}
+
 export class CodexAppServerAgentClient implements AgentClient {
   readonly provider = CODEX_PROVIDER;
   readonly capabilities = CODEX_APP_SERVER_CAPABILITIES;
+  readonly isCreateConfigUnattended = isCodexCreateConfigUnattended;
   readonly installation: AgentClientInstallation = {
     installUrl: CODEX_INSTALL_URL,
     updateUrl: CODEX_INSTALL_URL,
@@ -8393,7 +8422,14 @@ export class CodexAppServerAgentClient implements AgentClient {
     try {
       const launchPrefix = await resolveCodexLaunchPrefix(this.runtimeSettings);
       signal?.throwIfAborted();
-      const versionOutput = await this.readLaunchVersion(launchPrefix, signal);
+      const versionOutput = await this.readLaunchVersion(launchPrefix, signal).catch((error) => {
+        signal?.throwIfAborted();
+        if (!(error instanceof Error && "killed" in error && error.killed === true)) {
+          throw error;
+        }
+        // A slow startup probe can leave Auto-review missing until the next catalog refresh.
+        return this.readLaunchVersion(launchPrefix, signal);
+      });
       signal?.throwIfAborted();
       const enabled = codexVersionAtLeast(versionOutput, CODEX_AUTO_REVIEW_MIN_VERSION);
       this.logger.trace(

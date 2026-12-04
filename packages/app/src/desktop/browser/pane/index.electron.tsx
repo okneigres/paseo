@@ -776,6 +776,7 @@ function deviceSizeIdForViewport(viewport: BrowserViewport): DeviceSizeId | null
 
 function acquirePartitionedWebview(input: {
   browserId: string;
+  serverId: string;
   workspaceId: string;
   partition: string;
   initialUrl: string;
@@ -793,6 +794,7 @@ function acquirePartitionedWebview(input: {
   const webview = document.createElement("webview") as ElectronWebview;
   prepareBrowserWebview(webview, {
     browserId: input.browserId,
+    serverId: input.serverId,
     workspaceId: input.workspaceId,
     initialUrl: input.initialUrl,
     partition: input.partition,
@@ -991,6 +993,7 @@ export function BrowserPane({
     );
     const webview = acquirePartitionedWebview({
       browserId,
+      serverId,
       workspaceId,
       partition: activePartition,
       initialUrl: initialUnsafeNavigationMessage ? "about:blank" : currentUrl,
