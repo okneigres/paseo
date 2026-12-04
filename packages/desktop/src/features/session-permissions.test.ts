@@ -185,6 +185,35 @@ describe("browser webview session permissions", () => {
     }
   });
 
+  it("lets pages use the microphone, audio only (fork)", () => {
+    const fake = createFakeSession();
+    const guest = { getType: () => "webview" };
+
+    installBrowserWebviewSessionPermissions(fake.session);
+
+    expect(
+      fake.check(guest, "media", "https://example.com/", {
+        isMainFrame: true,
+        requestingUrl: "https://example.com/",
+        mediaType: "audio",
+      }),
+    ).toBe(true);
+    expect(
+      fake.request(guest, "media", {
+        isMainFrame: true,
+        requestingUrl: "https://example.com/",
+        mediaTypes: ["audio"],
+      }),
+    ).toBe(true);
+    expect(
+      fake.request(guest, "media", {
+        isMainFrame: true,
+        requestingUrl: "https://example.com/",
+        mediaTypes: ["video"],
+      }),
+    ).toBe(false);
+  });
+
   it("explicitly allows only harmless non-sensitive UX permissions", () => {
     const fake = createFakeSession();
     const guest = { getType: () => "webview" };

@@ -96,7 +96,8 @@ export function resolveAppTrustedOrigin(input: {
 /**
  * Installs a deny-by-default permission policy on an embedded browser webview
  * session, allowing only non-sensitive UX permissions (`fullscreen`,
- * `clipboard-sanitized-write`). Safe to call repeatedly on the same session.
+ * `clipboard-sanitized-write`) and audio-only microphone access. Safe to call
+ * repeatedly on the same session.
  */
 export function installBrowserWebviewSessionPermissions(
   targetSession: PermissionSessionLike,
@@ -106,10 +107,19 @@ export function installBrowserWebviewSessionPermissions(
   }
   configuredSessionPolicies.set(targetSession, "browser-webview");
 
-  targetSession.setPermissionCheckHandler((_webContents, permission) => {
+  // Fork: pages in the Paseo browser may use the microphone (audio only; camera stays denied),
+  // so voice and call pages os opens work (docs/fork/what-matters.md, Browser).
+  targetSession.setPermissionCheckHandler((_webContents, permission, _origin, details) => {
+    if (permission === "media") {
+      return (details as { mediaType?: string } | undefined)?.mediaType === "audio";
+    }
     return BROWSER_WEBVIEW_ALLOWED_PERMISSIONS.has(permission);
   });
-  targetSession.setPermissionRequestHandler((_webContents, permission, callback) => {
+  targetSession.setPermissionRequestHandler((_webContents, permission, callback, details) => {
+    if (permission === "media") {
+      callback(isAudioOnlyMediaRequest((details as { mediaTypes?: unknown }).mediaTypes));
+      return;
+    }
     callback(BROWSER_WEBVIEW_ALLOWED_PERMISSIONS.has(permission));
   });
   installSharedDeviceDenyHandlers(targetSession);
