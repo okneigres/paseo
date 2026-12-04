@@ -19,3 +19,13 @@ What the run must keep in mind:
 - npm install prunes some patched packages; reinstall them from package-lock and re-run
   `scripts/postinstall-patches.mjs`.
 - Every finished change is committed and pushed to `fork`.
+
+## Running the fork
+
+On mac64 the daemon (`~/.paseo`, `127.0.0.1:6767`) runs from this checkout's source in the Paseo
+terminal "paseo daemon (fork)" (`npm run dev:server:raw` with `PASEO_HOME`/`PASEO_LISTEN` set), and
+the desktop app runs with `CI=1 npm run dev:desktop` in "Terminal 1". A Paseo heartbeat
+("paseo fork: daily daemon + desktop restart", id `b0b08c14`, 07:40 UTC) rebuilds after the sync,
+restarts the daemon with the fork CLI (`daemon restart`, terminals survive) and restarts the desktop
+app. Use the fork CLI (`npx tsx packages/cli/src/index.js ... --home ~/.paseo`), not the older
+global `paseo`.
