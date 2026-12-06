@@ -232,3 +232,26 @@ export type TerminalWorkerToParentMessage = TerminalWorkerResponse | TerminalWor
 export type TerminalWorkerListResult = WorkerListedTerminal[];
 
 export type TerminalWorkerCaptureResult = CaptureTerminalLinesResult;
+
+/**
+ * Fork: observer connections. A hello with `role: "observer"` never becomes the controller; the
+ * observer attaches to one terminal, gets its screen replay, then live output, and may type and
+ * resize. Used by `paseo terminal attach --local` (terminal-worker-observer-client.ts).
+ */
+export interface TerminalWorkerObserverHello {
+  type: "hello";
+  secret: string;
+  protocolVersion: number;
+  role: "observer";
+}
+
+export type TerminalWorkerObserverRequest =
+  | { type: "observe"; terminalId: string; scrollbackLines?: number }
+  | { type: "input"; data: string }
+  | { type: "resize"; rows: number; cols: number };
+
+export type TerminalWorkerObserverEvent =
+  | { type: "replay"; data: string; rows: number; cols: number }
+  | { type: "output"; data: string }
+  | { type: "exit"; exitCode: number | null }
+  | { type: "error"; message: string };

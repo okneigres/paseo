@@ -5,6 +5,7 @@ import {
   addJsonAndDaemonHostOptions,
   withGlobalOptions,
 } from "../../utils/command-options.js";
+import { runAttachCommand } from "./attach.js";
 import { runCaptureCommand } from "./capture.js";
 import { runCreateCommand } from "./create.js";
 import { runKillCommand } from "./kill.js";
@@ -62,6 +63,14 @@ export function createTerminalCommand(): Command {
       .option("-l, --literal", "Send raw keys without interpreting special tokens")
       .option("--json", "Output in JSON format"),
   ).action(withGlobalOptions(runSendKeysCommand));
+
+  addDaemonHostOption(
+    terminal
+      .command("attach")
+      .description("Attach this console to a terminal interactively (Ctrl-] detaches)")
+      .argument("<terminal-id>", "Terminal ID, ID prefix, or name")
+      .option("--local", "Connect to the local terminal worker directly, without the daemon"),
+  ).action(withGlobalOptions(runAttachCommand));
 
   return terminal;
 }

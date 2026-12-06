@@ -45,6 +45,10 @@ const TerminalWorkerRecordSchema = z.object({
   // null when it runs from source. A copy named by any record is never deleted.
   runtime: z.string().nullable().optional(),
   terminals: z.array(TerminalWorkerTerminalEntrySchema),
+  // Fork: the worker accepts observer connections (`paseo terminal attach --local`) next to its one
+  // controller. Absent on workers started before observers existed: attach must not connect to
+  // those, because a plain hello would replace the daemon as controller.
+  observers: z.literal(1).optional(),
   // Set only in a cleanup record (below), with what a cleanup could not confirm gone. A record
   // marked closing is never adopted: the next daemon or stop retries the cleanup instead.
   closing: z.object({ unresolved: z.array(TerminalCleanupUnresolvedSchema).min(1) }).optional(),

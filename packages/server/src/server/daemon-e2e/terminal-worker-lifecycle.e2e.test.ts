@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "vitest";
+import { attachLocalTerminal } from "../../terminal/terminal-worker-observer-client.js";
 import { spawn, type ChildProcess } from "node:child_process";
 import {
   chmodSync,
@@ -404,6 +405,33 @@ describe("terminals across daemon restarts", { timeout: 240_000 }, () => {
     await client.close();
     client = await waitForReplacement(harness, daemonPid);
     await expectKept(client, terminal, "MARKER-CRASH", "crash");
+    await client.close();
+  });
+
+  // Fork: `paseo terminal attach --local` observes through the worker socket without taking the
+  // worker away from the daemon.
+  test("a local observer sees the screen, types into the terminal, and the daemon keeps control", async () => {
+    const harness = await startSupervisor();
+    const client = await connect(harness);
+    const workspaceId = await createWorkspace(client, harness);
+    const terminal = await createMarkedTerminal(client, harness, workspaceId, "MARKER-OBS");
+    let seen = "";
+    const attachment = await attachLocalTerminal({
+      paseoHome: harness.home,
+      terminalId: terminal.id.slice(0, 8),
+      onReplay: (data) => (seen += data),
+      onOutput: (data) => (seen += data),
+      onExit: () => {},
+      onClose: () => {},
+    });
+    await waitFor(() => seen.includes("MARKER-OBS"), "observer never got the replay", 10_000);
+    attachment.write("from-observer\r");
+    await waitFor(() => seen.includes("ECHO:from-observer"), "observer input never echoed", 10_000);
+    // The daemon still drives the worker: its own input and screen keep working.
+    client.sendTerminalInput(terminal.id, { type: "input", data: "from-daemon\r" });
+    await waitForScreen(client, terminal.id, "ECHO:from-daemon");
+    await waitFor(() => seen.includes("ECHO:from-daemon"), "observer missed live output", 10_000);
+    attachment.close();
     await client.close();
   });
 

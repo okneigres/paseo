@@ -26,6 +26,7 @@ import {
   type TerminalWorkerHello,
   type TerminalWorkerHelloAck,
   type TerminalWorkerListResult,
+  type TerminalWorkerObserverRequest,
   type TerminalWorkerRequest,
   type TerminalWorkerToParentMessage,
   type WorkerTerminalInfo,
@@ -643,8 +644,61 @@ function runWorker(argv: string[]): void {
     return expected.length === actual.length && timingSafeEqual(expected, actual);
   }
 
+  interface ObserverAttachment {
+    terminalId: string;
+    detach: () => void;
+  }
+
+  // Fork: an observer follows one terminal straight from its session, beside the controller.
+  function handleObserverRequest(
+    framed: FramedSocket,
+    current: ObserverAttachment | null,
+    request: TerminalWorkerObserverRequest,
+  ): ObserverAttachment | null {
+    if (request.type === "observe") {
+      current?.detach();
+      const session = sessionsById.get(request.terminalId);
+      if (!session) {
+        framed.send({ type: "error", message: `No terminal ${request.terminalId}` });
+        return null;
+      }
+      outputCoalescerByTerminalId.get(session.id)?.flush();
+      const { metadata, data } = session.serializeReplay({
+        scrollbackLines: request.scrollbackLines ?? 1000,
+      });
+      framed.send({
+        type: "replay",
+        data: metadata.replayPreamble + Buffer.from(data).toString("utf8"),
+        rows: metadata.rows,
+        cols: metadata.cols,
+      });
+      const unsubscribe = session.subscribe((message) => {
+        if (message.type === "output") framed.send({ type: "output", data: message.data });
+      });
+      const unsubscribeExit = session.onExit((info) => {
+        framed.send({ type: "exit", exitCode: info.exitCode ?? null });
+      });
+      return {
+        terminalId: session.id,
+        detach: () => {
+          unsubscribe();
+          unsubscribeExit();
+        },
+      };
+    }
+    const session = current ? sessionsById.get(current.terminalId) : undefined;
+    if (!session) return current;
+    if (request.type === "input") session.send({ type: "input", data: request.data });
+    if (request.type === "resize") {
+      session.send({ type: "resize", rows: request.rows, cols: request.cols });
+    }
+    return current;
+  }
+
   function handleConnection(socket: Socket): void {
     let authenticated = false;
+    let isObserver = false;
+    let observer: ObserverAttachment | null = null;
     socket.on("error", () => {
       // `close` follows; a broken controller socket only means no controller.
     });
@@ -657,6 +711,11 @@ function runWorker(argv: string[]): void {
           return;
         }
         authenticated = true;
+        if ((message as { role?: unknown }).role === "observer") {
+          isObserver = true;
+          framed.send({ type: "helloAck", pid: process.pid, protocolVersion });
+          return;
+        }
         // One controller at a time: a new authenticated connection replaces the old one.
         controller = framed;
         replayController.setConnection(framed);
@@ -667,6 +726,14 @@ function runWorker(argv: string[]): void {
           protocolVersion,
         };
         framed.send(ack);
+        return;
+      }
+      if (isObserver) {
+        observer = handleObserverRequest(
+          framed,
+          observer,
+          message as TerminalWorkerObserverRequest,
+        );
         return;
       }
       if (framed !== controller) {
@@ -684,6 +751,8 @@ function runWorker(argv: string[]): void {
     });
     socket.once("close", () => {
       clearTimeout(helloTimer);
+      observer?.detach();
+      observer = null;
       if (controller === framed) {
         controller = null;
         replayController.setConnection(null);
@@ -736,6 +805,7 @@ function runWorker(argv: string[]): void {
       secret,
       runtime: args.runtime,
       terminals: [],
+      observers: 1,
     };
     writeTerminalWorkerRecord(args.paseoHome, record);
     reportReady(`ready ${socketPath}`);

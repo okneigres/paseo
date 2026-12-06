@@ -78,6 +78,11 @@
       "types": "./dist/server/server/relay-ingress-exports.d.ts",
       "source": "./src/server/relay-ingress-exports.ts",
       "default": "./dist/server/server/relay-ingress-exports.js"
+    },
+    "./terminal-attach": {
+      "types": "./dist/server/server/terminal-attach-exports.d.ts",
+      "source": "./src/server/terminal-attach-exports.ts",
+      "default": "./dist/server/server/terminal-attach-exports.js"
     }
   },
   "publishConfig": {
