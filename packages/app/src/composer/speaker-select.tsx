@@ -1,4 +1,4 @@
-import { ChevronDown } from "lucide-react-native";
+import ChevronDown from "lucide-react-native/icons/chevron-down";
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { Text } from "react-native";

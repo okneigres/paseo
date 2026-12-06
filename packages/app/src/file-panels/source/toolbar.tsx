@@ -1,6 +1,7 @@
 import { useCallback } from "react";
 import { Text, View } from "react-native";
-import { Minus, Plus } from "lucide-react-native";
+import Minus from "lucide-react-native/icons/minus";
+import Plus from "lucide-react-native/icons/plus";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { useTranslation } from "react-i18next";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";

@@ -3,14 +3,12 @@ import { useTranslation } from "react-i18next";
 import { Text, View, type GestureResponderEvent, type ViewStyle } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { PressHighlight } from "@/components/ui/press-highlight";
-import {
-  ChevronDown,
-  ChevronRight,
-  CircleAlert,
-  Folder,
-  FolderGit2,
-  Monitor,
-} from "lucide-react-native";
+import ChevronDown from "lucide-react-native/icons/chevron-down";
+import ChevronRight from "lucide-react-native/icons/chevron-right";
+import CircleAlert from "lucide-react-native/icons/circle-alert";
+import Folder from "lucide-react-native/icons/folder";
+import FolderGit2 from "lucide-react-native/icons/folder-git-2";
+import Monitor from "lucide-react-native/icons/monitor";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import type { SidebarSurfaceBackdrop } from "@/styles/surface-backdrop";
 import {

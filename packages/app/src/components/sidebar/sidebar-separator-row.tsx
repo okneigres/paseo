@@ -7,7 +7,10 @@ import {
   type PressableStateCallbackType,
 } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
-import { MoreVertical, Pencil, SeparatorHorizontal, Trash2 } from "lucide-react-native";
+import MoreVertical from "lucide-react-native/icons/ellipsis-vertical";
+import Pencil from "lucide-react-native/icons/pencil";
+import SeparatorHorizontal from "lucide-react-native/icons/separator-horizontal";
+import Trash2 from "lucide-react-native/icons/trash";
 import { AdaptiveRenameModal } from "@/components/rename-modal";
 import {
   DropdownMenu,

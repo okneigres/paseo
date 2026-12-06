@@ -1,4 +1,4 @@
-import { LayoutGrid } from "lucide-react-native";
+import LayoutGrid from "lucide-react-native/icons/layout-grid";
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { withUnistyles } from "react-native-unistyles";
