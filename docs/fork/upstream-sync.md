@@ -1,9 +1,9 @@
 # Fork: daily upstream sync
 
 The fork branch `sidebar-project-headers` merges `origin/main` (upstream) every day at 07:00 UTC.
-A Paseo schedule runs it: "paseo fork: daily upstream sync" (id `a56a26a4`, Claude, cwd this
-checkout, local isolation, run agents kept). The schedule's prompt holds the step list; edit it
-there with `paseo schedule` / the Schedules screen, not here.
+A Paseo heartbeat runs it in os's own agent in the `me` workspace, together with the rebuild and
+restart below: "paseo fork: daily upstream sync + restart" (id `f941d50c`). No separate agents or
+workspaces are created. The heartbeat's prompt holds the step list.
 
 What the run must keep in mind:
 
@@ -24,8 +24,6 @@ What the run must keep in mind:
 
 On mac64 the daemon (`~/.paseo`, `127.0.0.1:6767`) runs from this checkout's source in the Paseo
 terminal "paseo daemon (fork)" (`npm run dev:server:raw` with `PASEO_HOME`/`PASEO_LISTEN` set), and
-the desktop app runs with `CI=1 npm run dev:desktop` in "Terminal 1". A Paseo heartbeat
-("paseo fork: daily daemon + desktop restart", id `b0b08c14`, 07:40 UTC) rebuilds after the sync,
-restarts the daemon with the fork CLI (`daemon restart`, terminals survive) and restarts the desktop
+the desktop app runs with `CI=1 npm run dev:desktop` in "Terminal 1". The same heartbeat rebuilds after the sync, restarts the daemon with the fork CLI (`daemon restart`, terminals survive) and restarts the desktop
 app. Use the fork CLI (`npx tsx packages/cli/src/index.js ... --home ~/.paseo`), not the older
 global `paseo`.
