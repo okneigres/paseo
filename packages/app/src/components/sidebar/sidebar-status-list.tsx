@@ -16,6 +16,7 @@ import { SidebarFilterEmptyState } from "@/components/sidebar/empty-states";
 import type { HostBadgeModel } from "@/hosts/appearance";
 import { isWeb as platformIsWeb, isNative as platformIsNative } from "@/constants/platform";
 import { useIsCompactFormFactor } from "@/constants/layout";
+import { showsSidebarServiceStatus } from "@/constants/presentation";
 import { useRevealsWithoutHover } from "@/hooks/hover-reveal";
 import { StyleSheet } from "react-native-unistyles";
 import { densityIconBox, densityIconProps } from "@/styles/density";
@@ -817,7 +818,7 @@ function StatusWorkspaceRowInnerContent({
   const isTouchPlatform = useRevealsWithoutHover();
   // Service status is row metadata, not a hover control: it follows the layout, not the pointer.
   const isCompact = useIsCompactFormFactor();
-  const showsServiceStatus = !(platformIsNative || isCompact);
+  const showsServiceStatus = showsSidebarServiceStatus && !isCompact;
   const [isHighlighted, setIsHighlighted] = useState(false);
   const trailing = useSidebarWorkspaceTrailing();
   const findKeys = useMemo(

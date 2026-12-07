@@ -106,8 +106,6 @@ import {
   cancelComposerAgent,
   dispatchComposerAgentMessage,
   enqueueComposerAgentMessage,
-  findForgeItemByOption,
-  isAttachmentSelectedForForgeItem,
   openComposerAttachment,
   pickAndPersistImages,
   removeComposerAttachmentAtIndex,
@@ -191,7 +189,7 @@ import { useHostFeature } from "@/runtime/host-features";
 import { useWorkspaceAttachmentsForScopes } from "@/attachments/workspace-attachments-store";
 import { droppedItemsToSelectedFiles } from "@/composer/attachments/drop";
 import { getFileTypeLabel } from "@/attachments/file-types";
-import { Combobox, ComboboxItem, type ComboboxOption } from "@/components/ui/combobox";
+import { ComposerGithubPicker } from "./github-picker";
 import {
   AttachmentFrame,
   AttachmentLabel,
@@ -238,7 +236,6 @@ type AttachmentListUpdater =
 const EMPTY_ATTACHMENT_SCOPE_KEYS: readonly string[] = [];
 const NO_PLUGIN_CLIENT_SLASH_COMMANDS: PluginClientSlashCommand[] = [];
 
-function noop() {}
 const noopCallback = () => {};
 
 function resolveIsComposerLocked(
@@ -947,47 +944,6 @@ function WorkspaceFileAttachmentPill({
         subtitle={getWorkspaceFileAttachmentSubtitle(attachment)}
       />
     </AttachmentPill>
-  );
-}
-
-interface GithubPickerOptionProps {
-  label: string;
-  testID: string;
-  active: boolean;
-  selected: boolean;
-  item: ForgeSearchItem;
-  onToggle: (item: ForgeSearchItem) => void;
-}
-
-function GithubPickerOption({
-  label,
-  testID,
-  active,
-  selected,
-  item,
-  onToggle,
-}: GithubPickerOptionProps) {
-  const handlePress = useCallback(() => {
-    onToggle(item);
-  }, [onToggle, item]);
-  const leadingSlot = useMemo(
-    () =>
-      item.kind === "change_request" ? (
-        <ThemedGitPullRequest size={ICON_SIZE.sm} uniProps={iconForegroundMutedMapping} />
-      ) : (
-        <ThemedCircleDot size={ICON_SIZE.sm} uniProps={iconForegroundMutedMapping} />
-      ),
-    [item.kind],
-  );
-  return (
-    <ComboboxItem
-      testID={testID}
-      label={label}
-      selected={selected}
-      active={active}
-      onPress={handlePress}
-      leadingSlot={leadingSlot}
-    />
   );
 }
 
@@ -2498,24 +2454,10 @@ function ComposerContentImpl({
     enabled: resolveGithubSearchEnabled(isGithubPickerOpen, isConnected, cwd),
   });
 
-  const githubSearchItemsRaw = githubSearchResultsQuery.data?.items;
+  const githubSearchItemsRaw = githubSearchResultsQuery.isPlaceholderData
+    ? undefined
+    : githubSearchResultsQuery.data?.items;
   const githubSearchItems = useMemo(() => githubSearchItemsRaw ?? [], [githubSearchItemsRaw]);
-  const githubSearchOptions: ComboboxOption[] = useMemo(
-    () =>
-      githubSearchItems.map((item) => {
-        const presentation = getForgePresentation(item.forge ?? "github");
-        const numberPrefix =
-          item.kind === "change_request"
-            ? presentation.numberPrefix
-            : presentation.issueNumberPrefix;
-        return {
-          id: `${item.kind}:${item.number}`,
-          label: `${numberPrefix}${item.number} ${item.title}`,
-          description: githubSearchQueryTrimmed,
-        };
-      }),
-    [githubSearchItems, githubSearchQueryTrimmed],
-  );
 
   const attachmentMenuItems = useMemo<AttachmentMenuItem[]>(() => {
     const items: AttachmentMenuItem[] = [
@@ -2649,28 +2591,6 @@ function ComposerContentImpl({
       }
     },
     [setGithubSearchQuery],
-  );
-
-  const renderGithubPickerOption = useCallback(
-    ({ option, active }: { option: ComboboxOption; selected: boolean; active: boolean }) => {
-      const item = findForgeItemByOption(githubSearchItems, option.id);
-      if (!item) {
-        return <View key={option.id} />;
-      }
-      const selected = isAttachmentSelectedForForgeItem(selectedAttachments, item);
-      return (
-        <GithubPickerOption
-          key={option.id}
-          testID={`composer-github-option-${option.id}`}
-          label={option.label}
-          selected={selected}
-          active={active}
-          item={item}
-          onToggle={handleToggleGithubItem}
-        />
-      );
-    },
-    [githubSearchItems, selectedAttachments, handleToggleGithubItem],
   );
 
   // Fullscreen fills the dock slot: the chain down to the input stretches and drops
@@ -2954,25 +2874,21 @@ function ComposerContentImpl({
 
                 {/* MessageInput handles everything: text, dictation, attachments, all buttons */}
                 {messageInputNode}
-                <Combobox
-                  options={githubSearchOptions}
-                  value=""
-                  onSelect={noop}
-                  keepOpenOnSelect
-                  searchable
-                  searchPlaceholder={t("composer.github.searchPlaceholder", {
-                    context: forgePresentation.changeRequestContext,
-                  })}
-                  title={t("composer.github.title", {
-                    context: forgePresentation.changeRequestContext,
-                  })}
+                <ComposerGithubPicker
+                  items={githubSearchItems}
+                  searchQuery={githubSearchQuery}
+                  searchPending={
+                    githubSearchResultsQuery.isPlaceholderData ||
+                    githubSearchResultsQuery.isFetching
+                  }
+                  emptyText={githubEmptyText}
+                  selectedAttachments={selectedAttachments}
                   open={isGithubPickerOpen}
+                  anchorRef={attachButtonRef}
+                  changeRequestContext={forgePresentation.changeRequestContext}
                   onOpenChange={handleGithubPickerOpenChange}
                   onSearchQueryChange={setGithubSearchQuery}
-                  desktopPlacement="top-start"
-                  anchorRef={attachButtonRef}
-                  emptyText={githubEmptyText}
-                  renderOption={renderGithubPickerOption}
+                  onToggleItem={handleToggleGithubItem}
                 />
                 {pluginAttachments.picker}
               </ComposerAutocompleteBinding>
