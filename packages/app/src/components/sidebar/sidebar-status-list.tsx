@@ -1,4 +1,5 @@
 import { useWorkspaceRowPress } from "../../../modules/paseo-press-feedback";
+import { useWorkspaceRowOpenPress } from "@/components/sidebar/workspace-row-open-press";
 import { PressHighlight as Pressable } from "@/components/ui/press-highlight";
 import { memo, useCallback, useMemo, useState, type MutableRefObject, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -852,10 +853,21 @@ function StatusWorkspaceRowInnerContent({
   const startDragPress = dragInteraction?.handlePressIn;
   const moveDragPress = dragInteraction?.handleTouchMove;
   const endDragPress = dragInteraction?.handlePressOut;
-  const { onPress: handlePress, feedback } = useWorkspaceRowPress({
+  const {
+    onPress: handleNavigatePress,
+    onPressIn: handleNavigatePressIn,
+    delayPressIn,
+    feedback,
+  } = useWorkspaceRowPress({
     didLongPressRef,
     onPress,
     selected,
+  });
+
+  const { onPress: handleRowPress, onPressIn: handleRowPressIn } = useWorkspaceRowOpenPress({
+    onNavigate: handleNavigatePress,
+    onNavigatePressIn: handleNavigatePressIn,
+    onPressIn: startDragPress,
   });
 
   return (
@@ -935,10 +947,11 @@ function StatusWorkspaceRowInnerContent({
               style={workspaceRowStyle}
               highlightStyle={isEditingTitle ? undefined : styles.workspaceRowPressed}
               onHighlightChange={setIsHighlighted}
-              onPressIn={isEditingTitle ? undefined : startDragPress}
+              delayPressIn={delayPressIn}
+              onPressIn={isEditingTitle ? undefined : handleRowPressIn}
               onTouchMove={isEditingTitle ? undefined : moveDragPress}
               onPressOut={isEditingTitle ? undefined : endDragPress}
-              onPress={isEditingTitle ? undefined : handlePress}
+              onPress={isEditingTitle ? undefined : handleRowPress}
               testID={`sidebar-workspace-row-${workspace.workspaceKey}`}
             >
               <SidebarWorkspaceRowContent

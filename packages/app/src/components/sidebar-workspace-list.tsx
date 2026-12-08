@@ -1,4 +1,5 @@
 import { useWorkspaceRowPress } from "../../modules/paseo-press-feedback";
+import { useWorkspaceRowOpenPress } from "@/components/sidebar/workspace-row-open-press";
 import { PressHighlight as Pressable } from "@/components/ui/press-highlight";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import {
@@ -1180,10 +1181,21 @@ function WorkspaceRowInner({
     [dragHandleProps, findRow],
   );
 
-  const { onPress: handlePress, feedback } = useWorkspaceRowPress({
+  const {
+    onPress: handleNavigatePress,
+    onPressIn: handleNavigatePressIn,
+    delayPressIn,
+    feedback,
+  } = useWorkspaceRowPress({
     didLongPressRef: interaction.didLongPressRef,
     onPress,
     selected,
+  });
+
+  const { onPress: handleRowPress, onPressIn: handleRowPressIn } = useWorkspaceRowOpenPress({
+    onNavigate: handleNavigatePress,
+    onNavigatePressIn: handleNavigatePressIn,
+    onPressIn: interaction.handlePressIn,
   });
 
   const accessibilityState = useMemo(() => ({ selected }), [selected]);
@@ -1244,10 +1256,11 @@ function WorkspaceRowInner({
               style={workspaceRowStyle}
               highlightStyle={isEditingTitle ? undefined : styles.workspaceRowPressed}
               onHighlightChange={setIsHighlighted}
-              onPressIn={isEditingTitle ? undefined : interaction.handlePressIn}
+              delayPressIn={delayPressIn}
+              onPressIn={isEditingTitle ? undefined : handleRowPressIn}
               onTouchMove={isEditingTitle ? undefined : interaction.handleTouchMove}
               onPressOut={isEditingTitle ? undefined : interaction.handlePressOut}
-              onPress={isEditingTitle ? undefined : handlePress}
+              onPress={isEditingTitle ? undefined : handleRowPress}
               testID={`sidebar-workspace-row-${workspace.workspaceKey}`}
             >
               <SidebarWorkspaceRowContent
