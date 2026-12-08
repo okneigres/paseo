@@ -59,7 +59,7 @@ export async function attachLocalTerminal(
   const { record, terminalId } = matches[0]!;
   if (record.observers !== 1) {
     throw new LocalTerminalAttachError(
-      "This terminal worker predates local attach; restart the daemon so a new worker starts, or attach without --local",
+      "This terminal's worker was started by a Paseo without local attach. A daemon restart keeps that worker; local attach works for terminals of a newer worker (after all of its terminals close, or a restart that closes terminals). Attach without --local meanwhile.",
     );
   }
 
