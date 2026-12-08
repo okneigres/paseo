@@ -2,7 +2,7 @@
 
 The fork branch `sidebar-project-headers` merges `origin/main` (upstream) every day at 07:00 UTC.
 A Paseo heartbeat runs it in os's own agent in the `me` workspace, together with the rebuild and
-restart below: "paseo fork: daily upstream sync + restart" (id `f941d50c`). No separate agents or
+restart below: "paseo fork: daily upstream sync + restart" (id `f8c36427`). No separate agents or
 workspaces are created. The heartbeat's prompt holds the step list.
 
 What the run must keep in mind:
