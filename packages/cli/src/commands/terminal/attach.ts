@@ -57,7 +57,7 @@ export async function runAttachCommand(
       ? await attachLocal(terminalId, options.daemonTarget, output)
       : await attachThroughDaemon(terminalId, options.daemonTarget, output);
   } catch (error) {
-    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+    process.stderr.write(`${describeAttachError(error)}\n`);
     process.exit(1);
   }
 
@@ -76,6 +76,17 @@ export async function runAttachCommand(
   process.stderr.write(
     `[attached to ${terminalId}${options.local ? " (local)" : ""} — Ctrl-] detaches]\r\n`,
   );
+}
+
+// The daemon connection helpers throw plain CommandError objects ({ code, message, details }),
+// not Error instances.
+function describeAttachError(error: unknown): string {
+  if (error instanceof Error) return error.message;
+  if (error && typeof error === "object" && "message" in error) {
+    const details = "details" in error && error.details ? `\n${String(error.details)}` : "";
+    return `${String(error.message)}${details}`;
+  }
+  return String(error);
 }
 
 interface AttachOutput {
