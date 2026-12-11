@@ -262,6 +262,26 @@ export function SidebarWorkspaceMap({
     [workspaceEntriesByKey],
   );
 
+  // The workspace open in the main window opens its project here. Only a change of the active
+  // workspace does it, so a project opened by hand stays open until the selection moves.
+  const activeProjectKey = useMemo(() => {
+    if (!activeSelection) return null;
+    const project = projects.find((p) =>
+      p.workspaces.some(
+        (w) =>
+          w.serverId === activeSelection.serverId && w.workspaceId === activeSelection.workspaceId,
+      ),
+    );
+    return project?.viewKey ?? null;
+  }, [activeSelection, projects]);
+  useEffect(() => {
+    if (!activeProjectKey) return;
+    setOpenProjectKey(activeProjectKey);
+    if (!isWeb) return;
+    const tag = tagRefs.current.get(activeProjectKey) as unknown as HTMLElement | undefined;
+    tag?.scrollIntoView?.({ block: "nearest" });
+  }, [activeProjectKey]);
+
   const openProject = projects.find((project) => project.viewKey === openProjectKey) ?? null;
 
   // The arrow runs from the open project's tag to the block just right of the map (over the chat).
