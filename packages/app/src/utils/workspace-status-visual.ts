@@ -10,6 +10,7 @@ import { shouldRenderSyncedStatusLoader } from "@/utils/status-loader";
 export type WorkspaceStatusVisual =
   | "loading"
   | "running"
+  | "waiting"
   | "needs_input"
   | "attention"
   | "idle"
@@ -32,6 +33,9 @@ export function resolveWorkspaceStatusVisual(input: {
   }
   if (shouldRenderSyncedStatusLoader({ bucket })) {
     return "running";
+  }
+  if (bucket === "waiting") {
+    return "waiting";
   }
   if (bucket === "needs_input") {
     return "needs_input";

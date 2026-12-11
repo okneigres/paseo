@@ -1,15 +1,9 @@
 import { useCallback, useMemo, useState } from "react";
-import {
-  Pressable,
-  Text,
-  View,
-  type GestureResponderEvent,
-  type PressableStateCallbackType,
-} from "react-native";
-import { StyleSheet, useUnistyles } from "react-native-unistyles";
-import ChevronRight from "lucide-react-native/icons/chevron-right";
+import { Text, View, type GestureResponderEvent } from "react-native";
+import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import Trash2 from "lucide-react-native/icons/trash";
 import { useTranslation } from "react-i18next";
+import type { Theme } from "@/styles/theme";
 import { getHostRuntimeStore } from "@/runtime/host-runtime";
 import { useToast } from "@/contexts/toast-context";
 import { PressHighlight } from "@/components/ui/press-highlight";
@@ -19,13 +13,21 @@ import {
 } from "@/projects/project-remove";
 import { confirmDialog } from "@/utils/confirm-dialog";
 import { ProjectIconView } from "@/components/project-icon-view";
+import { SettingsCard, SettingsDetailRow } from "@/components/settings";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { useProjects, type ProjectHostError } from "@/hooks/use-projects";
 import { useProjectIcons } from "@/projects/icons";
 import { createProjectIconTarget } from "@/projects/icon-target";
-import { settingsStyles } from "@/styles/settings";
 import { openProjectSettings } from "@/navigation/settings-navigation";
 import type { ProjectHostEntry, ProjectSummary } from "@/utils/projects";
+
+const ThemedTrash2 = withUnistyles(Trash2);
+const ThemedLoadingSpinner = withUnistyles(LoadingSpinner);
+const mutedIconProps = (theme: Theme) => ({
+  size: theme.iconSize.sm,
+  color: theme.colors.foregroundMuted,
+});
+const mutedSpinnerColor = (theme: Theme) => ({ color: theme.colors.foregroundMuted });
 
 interface ProjectsScreenProps {
   serverId: string;
@@ -83,18 +85,17 @@ export default function ProjectsScreen({ serverId }: ProjectsScreenProps) {
   return (
     <View testID="projects-list">
       {scopedErrors.length > 0 ? <HostErrorsBanner errors={scopedErrors} /> : null}
-      <View style={settingsStyles.card}>
-        {hostProjects.map(({ project, host }, index) => (
+      <SettingsCard>
+        {hostProjects.map(({ project, host }) => (
           <ProjectRow
             key={host.projectId}
             project={project}
             host={host}
-            isFirst={index === 0}
             iconDataUri={iconDataByProjectViewKey.get(project.viewKey) ?? null}
             onRemoved={refetch}
           />
         ))}
-      </View>
+      </SettingsCard>
     </View>
   );
 }
@@ -118,15 +119,13 @@ function HostErrorsBanner({ errors }: { errors: ProjectHostError[] }) {
 interface ProjectRowProps {
   project: ProjectSummary;
   host: ProjectHostEntry;
-  isFirst: boolean;
   iconDataUri: string | null;
   onRemoved: () => void;
 }
 
-function ProjectRow({ project, host, isFirst, iconDataUri, onRemoved }: ProjectRowProps) {
+function ProjectRow({ project, host, iconDataUri, onRemoved }: ProjectRowProps) {
   const { t } = useTranslation();
   const toast = useToast();
-  const { theme } = useUnistyles();
   const { viewKey } = project;
   const { projectName } = host;
   const [isRemoving, setIsRemoving] = useState(false);
@@ -178,54 +177,47 @@ function ProjectRow({ project, host, isFirst, iconDataUri, onRemoved }: ProjectR
     [host.projectId, host.serverId, isRemoving, onRemoved, projectName, t, toast],
   );
 
-  const rowStyle = useCallback(
-    ({ pressed, hovered }: PressableStateCallbackType & { hovered?: boolean }) => [
-      settingsStyles.row,
-      !isFirst && settingsStyles.rowBorder,
-      styles.row,
-      hovered && styles.rowHovered,
-      pressed && styles.rowPressed,
-    ],
-    [isFirst],
+  const leading = useMemo(
+    () => (
+      <View style={styles.leading}>
+        <ProjectRowIcon
+          iconDataUri={iconDataUri}
+          projectName={projectName}
+          projectViewKey={viewKey}
+        />
+      </View>
+    ),
+    [iconDataUri, projectName, viewKey],
+  );
+
+  // Fork: remove the project from the list (its files stay) without opening it.
+  const removeControl = useMemo(
+    () =>
+      isRemoving ? (
+        <ThemedLoadingSpinner size="small" uniProps={mutedSpinnerColor} />
+      ) : (
+        <PressHighlight
+          style={styles.removeButton}
+          accessibilityRole="button"
+          accessibilityLabel={t("settings.projectList.remove", { projectName })}
+          testID={`project-remove-${viewKey}`}
+          onPress={handleRemove}
+        >
+          <ThemedTrash2 uniProps={mutedIconProps} />
+        </PressHighlight>
+      ),
+    [handleRemove, isRemoving, projectName, t, viewKey],
   );
 
   return (
-    <Pressable
-      style={rowStyle}
+    <SettingsDetailRow
+      leading={leading}
+      label={projectName}
       onPress={handleNavigate}
-      accessibilityRole="button"
       accessibilityLabel={t("settings.projectList.editProject", { projectName })}
       testID={`project-row-${viewKey}`}
-    >
-      <View style={styles.rowMain}>
-        <View style={styles.leading}>
-          <ProjectRowIcon
-            iconDataUri={iconDataUri}
-            projectName={projectName}
-            projectViewKey={viewKey}
-          />
-        </View>
-        <Text style={settingsStyles.rowTitle} numberOfLines={1}>
-          {projectName}
-        </Text>
-      </View>
-      <View style={styles.rowActions}>
-        {isRemoving ? (
-          <LoadingSpinner size="small" color={theme.colors.foregroundMuted} />
-        ) : (
-          <PressHighlight
-            style={styles.removeButton}
-            accessibilityRole="button"
-            accessibilityLabel={t("settings.projectList.remove", { projectName })}
-            testID={`project-remove-${viewKey}`}
-            onPress={handleRemove}
-          >
-            <Trash2 size={theme.iconSize.sm} color={theme.colors.foregroundMuted} />
-          </PressHighlight>
-        )}
-        <ChevronRight size={theme.iconSize.sm} color={theme.colors.foregroundMuted} />
-      </View>
-    </Pressable>
+      control={removeControl}
+    />
   );
 }
 
@@ -272,27 +264,6 @@ const styles = StyleSheet.create((theme) => ({
   errorsBannerText: {
     color: theme.colors.palette.red[300],
     fontSize: theme.fontSize.sm,
-  },
-  row: {
-    gap: theme.spacing[3],
-  },
-  rowMain: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: theme.spacing[3],
-  },
-  rowHovered: {
-    backgroundColor: theme.colors.surface2,
-  },
-  rowPressed: {
-    backgroundColor: theme.colors.surface3,
-  },
-  rowActions: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: theme.spacing[2],
   },
   removeButton: {
     padding: theme.spacing[1],

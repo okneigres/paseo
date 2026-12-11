@@ -13,6 +13,7 @@ import { useAppSettings } from "@/hooks/use-settings";
 import { setPreferredAudioOutputDevice } from "@/audio/output-device";
 import { createAudioEngine } from "@/audio";
 import type { AudioEngine } from "@/audio";
+import { pluginAudioOutput } from "@/plugins/audio-output";
 import {
   createVoiceRuntime,
   type VoiceRuntime,
@@ -160,6 +161,8 @@ export function VoiceProvider({ children }: VoiceProviderProps) {
   useEffect(() => {
     setPreferredAudioOutputDevice(audioOutputDeviceId);
   }, [audioOutputDeviceId]);
+
+  useEffect(() => pluginAudioOutput.attach(engine), [engine]);
 
   useEffect(() => {
     return () => {

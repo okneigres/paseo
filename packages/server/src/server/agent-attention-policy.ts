@@ -18,6 +18,8 @@ export interface ClientPresenceState {
 export interface NotificationPlan {
   inAppRecipientIndex: number | null;
   shouldPush: boolean;
+  // The user is looking at the target. Having nobody to notify is not suppression.
+  suppressedByFocus: boolean;
 }
 
 interface ComputeNotificationPlanInput {
@@ -52,10 +54,14 @@ export function computeNotificationPlan({
   }
 
   if (mostRecentPresentIndex !== null) {
-    return { inAppRecipientIndex: mostRecentPresentIndex, shouldPush: false };
+    return {
+      inAppRecipientIndex: mostRecentPresentIndex,
+      shouldPush: false,
+      suppressedByFocus: false,
+    };
   }
 
-  return { inAppRecipientIndex: null, shouldPush: pushEligible };
+  return { inAppRecipientIndex: null, shouldPush: pushEligible, suppressedByFocus: false };
 }
 
 export function isPushEligibleAttentionReason(_reason: AgentAttentionReason): boolean {

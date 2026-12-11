@@ -35,6 +35,10 @@ function entry(overrides: Partial<SidebarWorkspaceEntry> = {}): SidebarWorkspace
     hasRunningScripts: false,
     statusEnteredAt: null,
     archivingAt: null,
+    waitingOn: 0,
+    heartbeatCount: 0,
+    createdAt: null,
+    lastUserMessageAt: null,
     ...overrides,
   };
 }

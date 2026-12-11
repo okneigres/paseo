@@ -32,7 +32,7 @@ describe("computeNotificationPlan", () => {
         pushEligible: true,
         nowMs,
       }),
-    ).toEqual({ inAppRecipientIndex: null, shouldPush: true });
+    ).toEqual({ inAppRecipientIndex: null, shouldPush: true, suppressedByFocus: false });
   });
 
   it("hands the notification to the present client that has the agent focused", () => {
@@ -51,7 +51,7 @@ describe("computeNotificationPlan", () => {
         pushEligible: true,
         nowMs,
       }),
-    ).toEqual({ inAppRecipientIndex: 1, shouldPush: false });
+    ).toEqual({ inAppRecipientIndex: 1, shouldPush: false, suppressedByFocus: false });
   });
 
   it("hands the notification to a present client whatever it has on screen", () => {
@@ -66,7 +66,7 @@ describe("computeNotificationPlan", () => {
         pushEligible: true,
         nowMs,
       }),
-    ).toEqual({ inAppRecipientIndex: 0, shouldPush: false });
+    ).toEqual({ inAppRecipientIndex: 0, shouldPush: false, suppressedByFocus: false });
   });
 
   it("hands the notification to a present client whatever it has focused", () => {
@@ -81,7 +81,7 @@ describe("computeNotificationPlan", () => {
         pushEligible: true,
         nowMs,
       }),
-    ).toEqual({ inAppRecipientIndex: 0, shouldPush: false });
+    ).toEqual({ inAppRecipientIndex: 0, shouldPush: false, suppressedByFocus: false });
   });
 
   it("chooses the present client with the greatest clamped activity timestamp", () => {
@@ -95,7 +95,7 @@ describe("computeNotificationPlan", () => {
         pushEligible: true,
         nowMs,
       }),
-    ).toEqual({ inAppRecipientIndex: 1, shouldPush: false });
+    ).toEqual({ inAppRecipientIndex: 1, shouldPush: false, suppressedByFocus: false });
   });
 
   it("uses the lower index when present clients have identical timestamps", () => {
@@ -108,7 +108,7 @@ describe("computeNotificationPlan", () => {
         pushEligible: true,
         nowMs,
       }),
-    ).toEqual({ inAppRecipientIndex: 0, shouldPush: false });
+    ).toEqual({ inAppRecipientIndex: 0, shouldPush: false, suppressedByFocus: false });
   });
 
   it("clamps future timestamps to now and treats them as present", () => {
@@ -121,7 +121,7 @@ describe("computeNotificationPlan", () => {
         pushEligible: true,
         nowMs,
       }),
-    ).toEqual({ inAppRecipientIndex: 1, shouldPush: false });
+    ).toEqual({ inAppRecipientIndex: 1, shouldPush: false, suppressedByFocus: false });
   });
 
   it("never treats no-heartbeat clients as present", () => {
@@ -131,7 +131,7 @@ describe("computeNotificationPlan", () => {
         pushEligible: true,
         nowMs,
       }),
-    ).toEqual({ inAppRecipientIndex: null, shouldPush: true });
+    ).toEqual({ inAppRecipientIndex: null, shouldPush: true, suppressedByFocus: false });
   });
 
   it("falls back to push for non-error attention when no clients are present", () => {
@@ -141,7 +141,7 @@ describe("computeNotificationPlan", () => {
         pushEligible: true,
         nowMs,
       }),
-    ).toEqual({ inAppRecipientIndex: null, shouldPush: true });
+    ).toEqual({ inAppRecipientIndex: null, shouldPush: true, suppressedByFocus: false });
   });
 
   it("does not push error attention when no clients are present", () => {
@@ -151,7 +151,7 @@ describe("computeNotificationPlan", () => {
         pushEligible: false,
         nowMs,
       }),
-    ).toEqual({ inAppRecipientIndex: null, shouldPush: false });
+    ).toEqual({ inAppRecipientIndex: null, shouldPush: false, suppressedByFocus: false });
   });
 
   it("lets a foreground mobile-style client with recent activity win as most recent", () => {
@@ -164,7 +164,7 @@ describe("computeNotificationPlan", () => {
         pushEligible: true,
         nowMs,
       }),
-    ).toEqual({ inAppRecipientIndex: 1, shouldPush: false });
+    ).toEqual({ inAppRecipientIndex: 1, shouldPush: false, suppressedByFocus: false });
   });
 
   it("selects no in-app recipient and pushes when two web-style clients are stale", () => {
@@ -174,7 +174,7 @@ describe("computeNotificationPlan", () => {
         pushEligible: true,
         nowMs,
       }),
-    ).toEqual({ inAppRecipientIndex: null, shouldPush: true });
+    ).toEqual({ inAppRecipientIndex: null, shouldPush: true, suppressedByFocus: false });
   });
 
   it("hands the notification to a present client focused on the terminal", () => {
@@ -184,7 +184,7 @@ describe("computeNotificationPlan", () => {
         pushEligible: true,
         nowMs,
       }),
-    ).toEqual({ inAppRecipientIndex: 0, shouldPush: false });
+    ).toEqual({ inAppRecipientIndex: 0, shouldPush: false, suppressedByFocus: false });
   });
 
   it("pushes when no client is present and push is eligible", () => {
@@ -194,7 +194,7 @@ describe("computeNotificationPlan", () => {
         pushEligible: true,
         nowMs,
       }),
-    ).toEqual({ inAppRecipientIndex: null, shouldPush: true });
+    ).toEqual({ inAppRecipientIndex: null, shouldPush: true, suppressedByFocus: false });
   });
 });
 

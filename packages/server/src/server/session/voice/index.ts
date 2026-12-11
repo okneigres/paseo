@@ -38,6 +38,7 @@ export class VoiceSessions {
     return [...this.sources.values()].some((source) => !source.closing);
   }
 
+  // Fork: a typed message to an agent in voice mode gets the "answer aloud" instruction.
   isActiveForAgent(agentId: string): boolean {
     return [...this.sources.values()].some(
       (source) => !source.closing && source.voice.isActiveForAgent(agentId),

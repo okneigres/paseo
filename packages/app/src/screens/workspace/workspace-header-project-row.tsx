@@ -52,12 +52,14 @@ const styles = StyleSheet.create((theme) => ({
   },
   project: {
     color: theme.colors.foregroundMuted,
-    fontSize: {
-      xs: theme.fontSize.sm,
-      md: theme.fontSize.base,
-    },
     flexShrink: 1,
     minWidth: 0,
+  },
+  projectCompact: {
+    fontSize: theme.fontSize.sm,
+  },
+  projectWide: {
+    fontSize: theme.fontSize.base,
   },
   separator: {
     color: theme.colors.foregroundExtraMuted,
