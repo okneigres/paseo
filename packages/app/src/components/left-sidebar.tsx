@@ -517,6 +517,19 @@ function DesktopSidebarNavRows({ onBeforeNavigate }: { onBeforeNavigate: () => v
   );
 }
 
+// In project mode the list model publishes no entries (rows read them from the store), so the
+// map subscribes to the full entries map itself for names and statuses.
+function SidebarWorkspaceMapConnector({
+  projects,
+  entriesStore,
+}: {
+  projects: React.ComponentProps<typeof SidebarWorkspaceMap>["projects"];
+  entriesStore: SidebarEntriesStore;
+}) {
+  const workspaceEntriesByKey = useSidebarEntriesMap(entriesStore);
+  return <SidebarWorkspaceMap projects={projects} workspaceEntriesByKey={workspaceEntriesByKey} />;
+}
+
 function SidebarSelectionHostConnector({
   active,
   entriesStore,
@@ -592,9 +605,9 @@ function SidebarWorkspaceBody({
             {leading}
             {/* The section header carries the 2D/List toggle, so the way back stays on screen. */}
             <WorkspacesSectionHeader ruled={false} peek={false} />
-            <SidebarWorkspaceMap
+            <SidebarWorkspaceMapConnector
               projects={pinnedGroups.unpinnedProjects}
-              workspaceEntriesByKey={workspaceEntriesByKey}
+              entriesStore={entriesStore}
             />
           </>
         ) : null}
