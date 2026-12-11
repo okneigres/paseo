@@ -2033,6 +2033,7 @@ function ProjectBlock({
     ) => {
       return (
         <MemoWorkspaceRowItem
+          key={item.workspaceKey}
           workspace={item}
           workspaceEntry={workspaceEntriesByKey.get(item.workspaceKey) ?? null}
           hostBadge={hostBadgeByServerId.get(item.serverId) ?? null}
@@ -2472,6 +2473,20 @@ export function SidebarWorkspaceList({
     ],
   );
 
+  // Fork: the find bar is pinned above the list on a wide sidebar. A compact sidebar keeps its top
+  // chrome first, so there the bar scrolls in right under it.
+  const listLeading = useMemo(
+    () =>
+      isCompact ? (
+        <>
+          {leading}
+          <SidebarFindBar />
+        </>
+      ) : (
+        leading
+      ),
+    [isCompact, leading],
+  );
   const content =
     groupMode !== "project" ? (
       <SidebarGroupedModeList
@@ -2487,7 +2502,7 @@ export function SidebarWorkspaceList({
         sidebarFilterEmpty={sidebarFilterEmpty}
         parentGestureRef={parentGestureRef}
         dragGestureHostActive={dragGestureHostActive}
-        leading={leading}
+        leading={listLeading}
       />
     ) : (
       <ProjectModeList
@@ -2510,7 +2525,7 @@ export function SidebarWorkspaceList({
         supportsPinningByServerId={supportsPinningByServerId}
         onToggleWorkspacePin={onToggleWorkspacePin}
         onPinnedWorkspaceReorder={handlePinnedWorkspaceReorder}
-        leading={leading}
+        leading={listLeading}
       />
     );
 
@@ -2521,7 +2536,7 @@ export function SidebarWorkspaceList({
   return (
     <SidebarFindProvider rows={findRows}>
       <View style={styles.container} onLayout={handleLayout}>
-        <SidebarFindBar />
+        {isCompact ? null : <SidebarFindBar />}
         <View style={styles.listArea}>{content}</View>
         {isCompact ? (
           <View style={toastAreaStyle} pointerEvents="box-none">
@@ -3174,11 +3189,7 @@ function ProjectModeList({
 
   return (
     <View style={styles.container}>
-      <SidebarListScroll
-        leading={leading}
-        parentGestureRef={parentGestureRef}
-        testID="sidebar-project-workspace-list-scroll"
-      >
+      <SidebarListScroll leading={leading} testID="sidebar-project-workspace-list-scroll">
         {content}
       </SidebarListScroll>
     </View>
