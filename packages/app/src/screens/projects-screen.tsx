@@ -11,7 +11,9 @@ import {
   getCurrentProjectRemoveReadiness,
   removeProjectFromHosts,
 } from "@/projects/project-remove";
+import { formatProjectRemoveConfirmationMessage } from "@/projects/use-remove-project";
 import { confirmDialog } from "@/utils/confirm-dialog";
+import { getCurrentProjectRemoveImpact } from "@/workspace/archive-impact";
 import { ProjectIconView } from "@/components/project-icon-view";
 import { SettingsCard, SettingsDetailRow } from "@/components/settings";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
@@ -139,9 +141,16 @@ function ProjectRow({ project, host, iconDataUri, onRemoved }: ProjectRowProps) 
       event.stopPropagation();
       if (isRemoving || !host.projectId) return;
       void (async () => {
+        // Agents that would be stopped are spelled out; otherwise the message says files stay.
+        const impact = getCurrentProjectRemoveImpact([
+          { serverId: host.serverId, projectId: host.projectId },
+        ]);
         const confirmed = await confirmDialog({
           title: t("settings.projectList.removeTitle"),
-          message: t("settings.projectList.removeMessage", { projectName }),
+          message:
+            impact.activeAgentCount > 0
+              ? formatProjectRemoveConfirmationMessage(t, { projectName, impact })
+              : t("settings.projectList.removeMessage", { projectName }),
           confirmLabel: t("settings.projectList.removeConfirm"),
           cancelLabel: t("sidebar.project.confirmations.cancel"),
           destructive: true,

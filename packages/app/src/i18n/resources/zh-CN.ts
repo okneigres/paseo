@@ -98,6 +98,7 @@ export const zhCN: TranslationResources = {
       workspacePlaceholder: "搜索工作区...",
       actionPlaceholder: "搜索操作...",
       searchingFiles: "正在搜索文件...",
+      searchingArchived: "正在搜索归档…",
       clearSearch: "清除搜索",
       noMatches: "没有匹配项",
       actions: "操作",
@@ -1069,6 +1070,8 @@ export const zhCN: TranslationResources = {
           deletedLines: "删除 {{count}} 行",
           unpushedCommit: "{{count}} 个未 push 的 commit",
           unpushedCommits: "{{count}} 个未 push 的 commit",
+          runningAgent: "将停止 {{count}} 个正在运行的 Agent（撤销无法恢复已停止的轮次）",
+          runningAgents: "将停止 {{count}} 个正在运行的 Agent（撤销无法恢复已停止的轮次）",
         },
       },
       diff: {
@@ -1466,7 +1469,20 @@ export const zhCN: TranslationResources = {
       },
       confirmations: {
         removeTitle: "移除 project？",
-        removeMessage: "从侧边栏移除「{{projectName}}」？\n\n磁盘上的文件不会被更改。",
+        removeMessage:
+          "移除「{{projectName}}」？\n\n这将从 Paseo 中移除该 project。磁盘上的文件不会被更改。",
+        removeMessageWithWorkspaces:
+          "移除「{{projectName}}」？\n\n这将归档 {{workspaces}}并关闭终端。磁盘上的文件不会被更改。",
+        removeMessageWithAgents:
+          "移除「{{projectName}}」？\n\n这将归档 {{workspaces}}和 {{agents}}，并关闭终端。磁盘上的文件不会被更改。",
+        removeMessageWithRunningAgents:
+          "移除「{{projectName}}」？\n\n这将归档 {{workspaces}}并停止 {{runningAgents}}（同时归档 {{agents}}并关闭终端）。磁盘上的文件不会被更改。",
+        workspaceCount_one: "{{count}} 个工作区",
+        workspaceCount_other: "{{count}} 个工作区",
+        agentCount_one: "{{count}} 个 Agent",
+        agentCount_other: "{{count}} 个 Agent",
+        runningAgentCount_one: "{{count}} 个正在运行的 Agent",
+        runningAgentCount_other: "{{count}} 个正在运行的 Agent",
         removeConfirm: "移除",
         cancel: "取消",
       },
@@ -2522,6 +2538,7 @@ export const zhCN: TranslationResources = {
   },
   turnSummary: {
     details: "查看轮次详情",
+    working: "处理中",
     sentBy: "由 {{name}} 发送",
     showMore: "展开",
     showLess: "收起",

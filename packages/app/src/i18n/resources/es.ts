@@ -99,6 +99,7 @@ export const es: TranslationResources = {
       workspacePlaceholder: "Buscar espacios de trabajo...",
       actionPlaceholder: "Buscar acciones...",
       searchingFiles: "Buscando archivos...",
+      searchingArchived: "Buscando archivados…",
       clearSearch: "Borrar búsqueda",
       noMatches: "No hay coincidencias",
       actions: "Comportamiento",
@@ -1110,6 +1111,10 @@ export const es: TranslationResources = {
           deletedLines: "{{count}}líneas eliminadas",
           unpushedCommit: "Confirmación no enviada de{{count}}",
           unpushedCommits: "Confirmaciones no enviadas de{{count}}",
+          runningAgent:
+            "Se detendrá {{count}} agente en ejecución (Deshacer no puede reanudar un turno detenido)",
+          runningAgents:
+            "Se detendrán {{count}} agentes en ejecución (Deshacer no puede reanudar un turno detenido)",
         },
       },
       diff: {
@@ -1512,7 +1517,19 @@ export const es: TranslationResources = {
       confirmations: {
         removeTitle: "¿Quitar proyecto?",
         removeMessage:
-          '¿Quitar "{{projectName}}" de la barra lateral?\n\nLos archivos en el disco no se cambiarán.',
+          '¿Quitar "{{projectName}}"?\n\nEsto quitará el proyecto de Paseo. Los archivos en el disco no se cambiarán.',
+        removeMessageWithWorkspaces:
+          '¿Quitar "{{projectName}}"?\n\nEsto archivará {{workspaces}} y cerrará las terminales. Los archivos en el disco no se cambiarán.',
+        removeMessageWithAgents:
+          '¿Quitar "{{projectName}}"?\n\nEsto archivará {{workspaces}} y {{agents}}, y cerrará las terminales. Los archivos en el disco no se cambiarán.',
+        removeMessageWithRunningAgents:
+          '¿Quitar "{{projectName}}"?\n\nEsto archivará {{workspaces}} y detendrá {{runningAgents}} (archivando {{agents}} y cerrando las terminales). Los archivos en el disco no se cambiarán.',
+        workspaceCount_one: "{{count}} espacio de trabajo",
+        workspaceCount_other: "{{count}} espacios de trabajo",
+        agentCount_one: "{{count}} agente",
+        agentCount_other: "{{count}} agentes",
+        runningAgentCount_one: "{{count}} agente en ejecución",
+        runningAgentCount_other: "{{count}} agentes en ejecución",
         removeConfirm: "Eliminar",
         cancel: "Cancelar",
       },
@@ -2608,6 +2625,7 @@ export const es: TranslationResources = {
   },
   turnSummary: {
     details: "Ver detalles del turno",
+    working: "Trabajando",
     sentBy: "Enviado por {{name}}",
     showMore: "Mostrar más",
     showLess: "Mostrar menos",

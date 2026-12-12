@@ -84,7 +84,7 @@ export function SidebarFindBar(): ReactElement | null {
   const hasMatches = find.matches.length > 0;
 
   return (
-    <View style={styles.bar}>
+    <View style={styles.bar} testID="sidebar-find-bar">
       <View style={[styles.field, isFocused && styles.fieldFocused]}>
         <ThemedSearch size={13} uniProps={mutedColorMapping} />
         <ThemedTextInput
