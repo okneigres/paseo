@@ -17,6 +17,7 @@ const BEST_KEY = "paseo:wait-game-best";
 // One game per window, outside React: when the agent finishes the strip hides and the game pauses;
 // the next run continues it.
 let sharedGame: GameState | null = null;
+let lastStepAt = 0;
 function game(): GameState {
   if (!sharedGame) {
     const best = Number(globalThis.localStorage?.getItem(BEST_KEY) ?? 0) || 0;
@@ -76,12 +77,15 @@ function WaitGameCanvas({ active, foreground, muted, accent }: CanvasProps) {
   useEffect(() => {
     if (!active) return undefined;
     let frame = 0;
-    let last = performance.now();
     const loop = (now: number) => {
       const state = game();
       const wasRunning = state.phase === "running";
-      step(state, (now - last) / 1000, Math.random);
-      last = now;
+      // Every mounted composer of a running agent runs this loop on the one shared game; only the
+      // first loop of a frame steps it, otherwise the game runs N times faster with N composers.
+      if (now > lastStepAt) {
+        step(state, lastStepAt === 0 ? 0 : (now - lastStepAt) / 1000, Math.random);
+        lastStepAt = now;
+      }
       if (wasRunning && state.phase === "over") {
         globalThis.localStorage?.setItem(BEST_KEY, String(state.best));
       }

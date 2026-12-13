@@ -11,8 +11,8 @@ const RUNNER_X = 48;
 const RUNNER_R = 9;
 const GRAVITY = 2200;
 const JUMP_VELOCITY = -640;
-const START_SPEED = 260;
-const MAX_SPEED = 620;
+const START_SPEED = 220;
+const MAX_SPEED = 520;
 
 export interface Obstacle {
   x: number;
