@@ -29,11 +29,11 @@ have="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$copy/Con
 if [ "$have" != "$want" ]; then
   echo "[fork] Electron $want (copy has ${have:-none}), rebuilding .dev/electron-dist"
   [ -x node_modules/electron/dist/Electron.app/Contents/MacOS/Electron ] || node node_modules/electron/install.js || exit 1
-  rm -rf "$copy.new" && cp -R node_modules/electron/dist/Electron.app "$copy.new" || exit 1
+  mkdir -p .dev/electron-dist && rm -rf "$copy.new" && cp -R node_modules/electron/dist/Electron.app "$copy.new" || exit 1
   /usr/libexec/PlistBuddy -c "Set CFBundleName Paseo" -c "Set CFBundleDisplayName Paseo" \
     -c "Set CFBundleIdentifier sh.paseo.desktop.dev" "$copy.new/Contents/Info.plist" || exit 1
   codesign --force --deep -s - "$copy.new" || exit 1
-  mkdir -p .dev/electron-dist && rm -rf "$copy" && mv "$copy.new" "$copy"
+  rm -rf "$copy" && mv "$copy.new" "$copy"
 fi
 
 npm run dev:desktop 2>&1 | tee -i .tmp/dev-desktop.log
