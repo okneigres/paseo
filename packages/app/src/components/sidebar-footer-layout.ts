@@ -5,6 +5,7 @@ export const SIDEBAR_FOOTER_ACTIONS = [
   "add-separator",
   "hosts",
   "schedules",
+  "archived",
   "help",
   "settings",
 ] as const;
@@ -29,6 +30,7 @@ const KEEP_ORDER: readonly SidebarFooterAction[] = [
   "add-project",
   "hosts",
   "schedules",
+  "archived",
   "usage",
   "add-separator",
   "help",

@@ -116,6 +116,7 @@ const FOOTER_LABELS = {
   addSeparator: "Add separator",
   hosts: "Hosts",
   schedules: "Schedules",
+  archived: "Archived",
   settings: "Settings",
   searchHosts: "Search hosts",
   usage: "Usage",
@@ -135,6 +136,7 @@ function SidebarFooterHarness({ queryClient }: { queryClient: QueryClient }) {
             handleOpenProject={NOOP}
             handleAddSeparator={NOOP}
             handleSchedules={NOOP}
+            handleArchived={NOOP}
             handleSettings={NOOP}
             labels={FOOTER_LABELS}
             handleAddHost={NOOP}
@@ -173,6 +175,7 @@ function SyncShellHarness({
             handleOpenProject={NOOP}
             handleAddSeparator={NOOP}
             handleSchedules={NOOP}
+            handleArchived={NOOP}
             handleSettings={NOOP}
             labels={FOOTER_LABELS}
             handleAddHost={NOOP}
