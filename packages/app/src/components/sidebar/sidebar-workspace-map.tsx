@@ -74,6 +74,28 @@ interface DragState {
   beforeProject: string | null;
 }
 
+/**
+ * Records, for every project, the workspace last opened in the main window, so the map can reopen
+ * it. Mounted with the sidebar in both modes: workspaces opened from the list count too.
+ */
+export function useRememberSidebarMapWorkspace(projects: readonly SidebarProjectEntry[]): void {
+  const activeSelection = useActiveWorkspaceSelection();
+  const rememberWorkspace = useSidebarMapLayoutStore((state) => state.rememberWorkspace);
+  useEffect(() => {
+    if (!activeSelection) return;
+    for (const project of projects) {
+      const placement = project.workspaces.find(
+        (w) =>
+          w.serverId === activeSelection.serverId && w.workspaceId === activeSelection.workspaceId,
+      );
+      if (placement) {
+        rememberWorkspace(project.viewKey, placement.workspaceKey);
+        return;
+      }
+    }
+  }, [activeSelection, projects, rememberWorkspace]);
+}
+
 export function SidebarWorkspaceMap({
   projects,
   workspaceEntriesByKey,
@@ -333,16 +355,19 @@ export function SidebarWorkspaceMap({
     [projectOrder, rows, setProjectOrder],
   );
 
-  // A click on a project opens it right away: a running workspace first, then one with a status
-  // mark (needs input, finished, failed), else the first one in order.
+  // A click on a project opens it right away: a running workspace first, then the one last opened
+  // in that project, then one with a status mark (needs input, finished, failed), else the first.
+  const lastWorkspaceByProject = useSidebarMapLayoutStore((state) => state.lastWorkspaceByProject);
   const openBestWorkspace = useCallback(
     (projectKey: string) => {
       const project = projects.find((p) => p.viewKey === projectKey);
       if (!project || project.workspaces.length === 0) return;
       const bucketOf = (w: (typeof project.workspaces)[number]) =>
         workspaceEntriesByKey.get(w.workspaceKey)?.statusBucket;
+      const lastKey = lastWorkspaceByProject[projectKey];
       const target =
         project.workspaces.find((w) => bucketOf(w) === "running") ??
+        project.workspaces.find((w) => w.workspaceKey === lastKey) ??
         project.workspaces.find((w) => {
           const bucket = bucketOf(w);
           return bucket === "needs_input" || bucket === "attention" || bucket === "failed";
@@ -350,7 +375,7 @@ export function SidebarWorkspaceMap({
         project.workspaces[0];
       navigateToWorkspace({ serverId: target.serverId, workspaceId: target.workspaceId });
     },
-    [projects, workspaceEntriesByKey],
+    [lastWorkspaceByProject, projects, workspaceEntriesByKey],
   );
 
   const handleTagPointerDown = useCallback(

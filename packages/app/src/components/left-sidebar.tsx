@@ -57,7 +57,10 @@ import { SidebarFooterOverflowMenu } from "@/components/sidebar/sidebar-footer-o
 import { useSidebarSeparatorsStore } from "@/stores/sidebar-separators-store";
 import { useSidebarOrderStore } from "@/stores/sidebar-order-store";
 import { sidebarSeparatorOrderKey } from "@/utils/sidebar-project-rows";
-import { SidebarWorkspaceMap } from "./sidebar/sidebar-workspace-map";
+import {
+  SidebarWorkspaceMap,
+  useRememberSidebarMapWorkspace,
+} from "./sidebar/sidebar-workspace-map";
 import { WorkspacesSectionHeader } from "@/components/sidebar/workspaces-section-header";
 import { useSidebarViewModeStore } from "@/stores/sidebar-view-mode-store";
 import type { SidebarFooterAction } from "@/components/sidebar-footer-layout";
@@ -598,6 +601,7 @@ function SidebarWorkspaceBody({
   // Fork: the desktop sidebar can show the 2D map instead of the list.
   const sidebarViewMode = useSidebarViewModeStore((state) => state.mode);
   const showSidebarMap = sidebarViewMode === "map" && isWeb;
+  useRememberSidebarMapWorkspace(pinnedGroups.unpinnedProjects);
 
   return (
     <SidebarViewSlot dismiss={closeSidebar} aboveReplacement={leading}>

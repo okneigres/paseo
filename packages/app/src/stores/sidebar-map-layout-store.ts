@@ -13,13 +13,20 @@ const STORAGE_KEY = "sidebar-map-layout";
 const STORE_VERSION = 1;
 
 const PositionSchema = z.strictObject({ x: z.number(), y: z.number() });
-const PersistedStateSchema = z.strictObject({ positions: z.record(z.string(), PositionSchema) });
+const PersistedStateSchema = z.strictObject({
+  positions: z.record(z.string(), PositionSchema),
+  lastWorkspaceByProject: z.record(z.string(), z.string()).optional(),
+});
 
 export type SidebarMapPosition = z.infer<typeof PositionSchema>;
 
 interface SidebarMapLayoutState {
   positions: Record<string, SidebarMapPosition>;
   setPositions: (positions: Record<string, SidebarMapPosition>) => void;
+  /** The workspace last opened in each project (project view key → workspace key). A click on a
+   * project in the map reopens it when nothing in the project is running. */
+  lastWorkspaceByProject: Record<string, string>;
+  rememberWorkspace: (projectKey: string, workspaceKey: string) => void;
 }
 
 export const useSidebarMapLayoutStore = create<SidebarMapLayoutState>()(
@@ -27,12 +34,35 @@ export const useSidebarMapLayoutStore = create<SidebarMapLayoutState>()(
     (set) => ({
       positions: {},
       setPositions: (positions) => set({ positions }),
+      lastWorkspaceByProject: {},
+      rememberWorkspace: (projectKey, workspaceKey) =>
+        set((state) =>
+          state.lastWorkspaceByProject[projectKey] === workspaceKey
+            ? state
+            : {
+                lastWorkspaceByProject: {
+                  ...state.lastWorkspaceByProject,
+                  [projectKey]: workspaceKey,
+                },
+              },
+        ),
     }),
     {
       name: STORAGE_KEY,
       version: STORE_VERSION,
       storage: createValidatedPersistStorage(AsyncStorage, PersistedStateSchema),
-      partialize: (state) => ({ positions: state.positions }),
+      partialize: (state) => ({
+        positions: state.positions,
+        lastWorkspaceByProject: state.lastWorkspaceByProject,
+      }),
+      merge: (persisted, current) => {
+        const saved = persisted as Partial<SidebarMapLayoutState> | undefined;
+        return {
+          ...current,
+          positions: saved?.positions ?? current.positions,
+          lastWorkspaceByProject: saved?.lastWorkspaceByProject ?? {},
+        };
+      },
     },
   ),
 );
