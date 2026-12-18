@@ -3,13 +3,13 @@ import type {
   SidebarProjectEntry,
   SidebarWorkspaceEntry,
 } from "@/hooks/use-sidebar-workspaces-list";
-import type { SidebarWorkspaceGroup } from "@/components/sidebar/sidebar-labels";
 import {
   advanceFindIndex,
   buildSidebarFindRows,
   findSidebarMatches,
   projectFindKey,
   workspaceFindKey,
+  type SidebarWorkspaceGroup,
 } from "./sidebar-find-rows";
 
 function entry(overrides: Partial<SidebarWorkspaceEntry> = {}): SidebarWorkspaceEntry {

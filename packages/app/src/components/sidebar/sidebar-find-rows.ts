@@ -1,4 +1,3 @@
-import type { SidebarWorkspaceGroup } from "@/components/sidebar/sidebar-labels";
 import { resolveSidebarWorkspacePrimaryLabel } from "@/components/sidebar/sidebar-workspace-title";
 import type { WorkspaceTitleSource } from "@/hooks/use-settings";
 import type {
@@ -7,6 +6,14 @@ import type {
   SidebarWorkspacePlacement,
 } from "@/hooks/use-sidebar-workspaces-list";
 import type { SidebarGroupMode } from "@/stores/sidebar-view-store";
+import type { SidebarRowPlacement, SidebarSection } from "@/components/sidebar/workspaces";
+
+export interface SidebarWorkspaceGroup {
+  key: string;
+  label?: string;
+  leading?: unknown;
+  rows: readonly SidebarWorkspacePlacement[];
+}
 
 /**
  * A row the sidebar find bar can jump to. `key` is what the row registers itself under; the same
@@ -97,6 +104,79 @@ export function buildSidebarFindRows(input: {
   }
 
   return rows;
+}
+
+/**
+ * The find rows of the unified sidebar projection, in the order the list draws them: project
+ * headers, then their workspaces (including a first workspace standing in for its project row),
+ * and the workspace rows of the other groupings.
+ */
+export function buildSidebarFindRowsFromProjection(input: {
+  sections: readonly SidebarSection[];
+  workspaceEntriesByKey: ReadonlyMap<string, SidebarWorkspaceEntry>;
+  workspaceTitleSource: WorkspaceTitleSource;
+}): SidebarFindRow[] {
+  const rows: SidebarFindRow[] = [];
+  const seen = new Set<string>();
+
+  const push = (key: string, label: string | null | undefined) => {
+    const trimmed = label?.trim() ?? "";
+    if (!trimmed || seen.has(key)) return;
+    seen.add(key);
+    rows.push({ key, label: trimmed });
+  };
+
+  const pushWorkspace = (row: SidebarRowPlacement) => {
+    const entry = input.workspaceEntriesByKey.get(row.key);
+    if (!entry) return;
+    push(
+      workspaceFindKey(row.key),
+      resolveSidebarWorkspacePrimaryLabel({
+        workspace: entry,
+        workspaceTitleSource: input.workspaceTitleSource,
+      }),
+    );
+  };
+
+  const visit = (section: SidebarSection) => {
+    if (section.separator) return;
+    if (section.header?.fold.kind === "project") {
+      push(projectFindKey(section.header.fold.viewKey), section.header.title);
+    }
+    if (section.headerWorkspace) {
+      pushWorkspace(section.headerWorkspace);
+    }
+    const visibility = section.rows;
+    if (visibility?.kind === "all") {
+      for (const row of visibility.items) pushWorkspace(row);
+    } else if (visibility?.kind === "collapsed") {
+      for (const row of visibility.hiddenItems) pushWorkspace(row);
+    } else if (visibility?.kind === "truncated") {
+      for (const row of visibility.allItems) pushWorkspace(row);
+    }
+    for (const block of section.body) {
+      if (block.kind === "sections") {
+        for (const child of block.items) visit(child);
+      }
+    }
+  };
+
+  for (const section of input.sections) visit(section);
+  return rows;
+}
+
+/** Whether two find-row lists name the same rows with the same labels, in the same order. */
+export function areSidebarFindRowsEqual(
+  left: readonly SidebarFindRow[],
+  right: readonly SidebarFindRow[],
+): boolean {
+  return (
+    left.length === right.length &&
+    left.every((row, index) => {
+      const other = right[index];
+      return other !== undefined && row.key === other.key && row.label === other.label;
+    })
+  );
 }
 
 /** Case-insensitive substring search over the row labels, in list order. */

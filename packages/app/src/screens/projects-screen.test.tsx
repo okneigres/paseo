@@ -11,6 +11,7 @@ const { projectsState, push } = vi.hoisted(() => ({
   projectsState: {
     current: {
       projects: [],
+      unownedWorkspaces: [],
       hostErrors: [],
       isLoading: false,
       isFetching: false,
@@ -235,6 +236,7 @@ function project(overrides: Partial<ProjectSummary> = {}): ProjectSummary {
 function setProjectsState(overrides: Partial<UseProjectsResult>) {
   projectsState.current = {
     projects: [],
+    unownedWorkspaces: [],
     hostErrors: [],
     isLoading: false,
     isFetching: false,

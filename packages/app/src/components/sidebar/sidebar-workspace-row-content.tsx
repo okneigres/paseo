@@ -270,7 +270,7 @@ export const SidebarWorkspaceRowContent = memo(function SidebarWorkspaceRowConte
       <ProjectStatusIndicator
         iconDataUri={leadingProjectIconDataUri}
         displayName={leadingProjectName}
-        projectViewKey={workspace.projectViewKey}
+        projectViewKey={workspace.projectViewKey ?? ""}
         statusBucket={workspace.statusBucket}
         backdrop={backdrop}
         loading={isLoading}
@@ -296,7 +296,6 @@ export const SidebarWorkspaceRowContent = memo(function SidebarWorkspaceRowConte
   // "project · host · workspace"; everywhere else it reads "host · workspace".
   const hostLabel = useHostLabel(workspace.serverId);
   const titlePrefix = projectNamePrefix ?? null;
-
   return (
     <View style={styles.workspaceRowContent}>
       <View style={styles.workspaceRowMain}>
@@ -558,7 +557,7 @@ function SidebarWorkspaceLeadingVisual({
         <ProjectCollapseControl
           collapsed={projectCollapse.collapsed}
           onToggle={projectCollapse.onToggle}
-          projectViewKey={workspace.projectViewKey}
+          projectViewKey={workspace.projectViewKey ?? ""}
         />
       ) : null}
       {/* Voice mode takes the status slot while it runs: it is what the row is doing, and it is

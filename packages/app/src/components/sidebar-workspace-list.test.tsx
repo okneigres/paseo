@@ -1,12 +1,14 @@
 /**
  * @vitest-environment jsdom
  */
-import { act, renderHook } from "@testing-library/react";
+import { act } from "@testing-library/react";
 import {
   createWorkspaceVisibilityPolicy,
+  partitionSidebarGroupRows,
+  resolveSidebarGroupVisibility,
   WORKSPACES_VISIBLE_LIMIT,
+  type SidebarGroupVisibilityPolicy,
 } from "@/components/sidebar/sidebar-group-visibility";
-import { useLimitedSidebarGroup } from "@/components/sidebar/use-limited-sidebar-group";
 import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import type { WorkspaceScriptPayload } from "@getpaseo/protocol/messages";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -456,43 +458,50 @@ describe("sidebar group visibility", () => {
         }),
       }),
     );
-  const policy = {
-    kind: "workspaces" as const,
-    getStatusBucket: (entry: ReturnType<typeof createSidebarWorkspaceEntry>) => entry.statusBucket,
+  type EntryItem = ReturnType<typeof createSidebarWorkspaceEntry>;
+  const policy: SidebarGroupVisibilityPolicy<EntryItem> = {
+    kind: "workspaces",
+    getStatusBucket: (entry) => entry.statusBucket,
   };
-  const names = (items: readonly ReturnType<typeof createSidebarWorkspaceEntry>[]) =>
-    items.map((item) => item.workspaceId);
-
+  const selectRows = (
+    items: readonly EntryItem[],
+    options?: {
+      expanded?: boolean;
+      collapsed?: boolean;
+      policy?: SidebarGroupVisibilityPolicy<EntryItem>;
+    },
+  ) => {
+    const partitioned = partitionSidebarGroupRows({
+      items,
+      collapsed: options?.collapsed ?? false,
+      expanded: options?.expanded ?? false,
+      policy: options?.policy ?? policy,
+      toRow: (entry) => ({ key: entry.workspaceKey, entry }),
+      order: null,
+      listTestID: "list",
+      moreTestID: "more",
+    });
+    return resolveSidebarGroupVisibility(partitioned, null);
+  };
+  const names = (items: readonly (EntryItem | { entry: EntryItem })[]) =>
+    items.map((item) => ("entry" in item ? item.entry : item).workspaceId);
   const LIMIT = WORKSPACES_VISIBLE_LIMIT;
 
   it.each([0, LIMIT, LIMIT + 1])("limits %i Done rows to the visible limit", (count) => {
     const items = entries(Array(count).fill("done"));
-    const { result } = renderHook(() =>
-      useLimitedSidebarGroup({ items, selection: null, expanded: false, collapsed: false, policy }),
-    );
-    expect(result.current.visibleItems).toEqual(items.slice(0, LIMIT));
-    expect(result.current.canToggle).toBe(count > LIMIT);
+    const result = selectRows(items);
+    expect(result.items.map((row) => row.entry)).toEqual(items.slice(0, LIMIT));
+    expect(result.more !== null).toBe(count > LIMIT);
   });
 
   it.each(["needs_input", "failed", "attention", "running"] as const)(
     "keeps the first active row beyond the limit visible for %s without filling gaps",
     (status) => {
       const items = entries([...Array(LIMIT + 4).fill("done"), status]);
-      const { result } = renderHook(() =>
-        useLimitedSidebarGroup({
-          items,
-          selection: null,
-          expanded: false,
-          collapsed: false,
-          policy,
-        }),
-      );
-      expect(names(result.current.visibleItems)).toEqual([
-        ...names(items.slice(0, LIMIT)),
-        `row-${LIMIT + 5}`,
-      ]);
-      expect(result.current.visibleItems[LIMIT]).toBe(items[LIMIT + 4]);
-      expect(result.current.canToggle).toBe(true);
+      const result = selectRows(items);
+      expect(names(result.items)).toEqual([...names(items.slice(0, LIMIT)), `row-${LIMIT + 5}`]);
+      expect(result.items[LIMIT]?.entry).toBe(items[LIMIT + 4]);
+      expect(result.more).not.toBeNull();
     },
   );
 
@@ -500,20 +509,12 @@ describe("sidebar group visibility", () => {
     const items = entries([...Array(LIMIT).fill("done"), "running", "done"]);
     const hydrated = new Map(items.slice(0, LIMIT + 1).map((item) => [item.workspaceKey, item]));
     for (const entriesByKey of [new Map(), hydrated]) {
-      const { result } = renderHook(() =>
-        useLimitedSidebarGroup({
-          items,
-          selection: null,
-          expanded: false,
-          collapsed: false,
-          policy: createWorkspaceVisibilityPolicy(entriesByKey),
-        }),
-      );
-      expect(result.current.canToggle).toBe(true);
-      expect(names(result.current.visibleItems)).toEqual(
+      const result = selectRows(items, { policy: createWorkspaceVisibilityPolicy(entriesByKey) });
+      expect(result.more).not.toBeNull();
+      expect(names(result.items)).toEqual(
         entriesByKey.size === 0
-          ? names(items.slice(0, LIMIT))
-          : [...names(items.slice(0, LIMIT)), `row-${LIMIT + 1}`],
+          ? items.slice(0, LIMIT).map((item) => item.workspaceId)
+          : [...items.slice(0, LIMIT).map((item) => item.workspaceId), `row-${LIMIT + 1}`],
       );
     }
   });
@@ -529,11 +530,9 @@ describe("sidebar group visibility", () => {
       "needs_input",
       "failed",
     ]);
-    const { result } = renderHook(() =>
-      useLimitedSidebarGroup({ items, selection: null, expanded: false, collapsed: false, policy }),
-    );
-    expect(result.current.visibleItems).toEqual(items);
-    expect(result.current.canToggle).toBe(false);
+    const result = selectRows(items);
+    expect(result.items.map((row) => row.entry)).toEqual(items);
+    expect(result.more).toBeNull();
   });
 
   it("recomputes current ordered membership and retains reveal through status, order and size changes", () => {
@@ -545,53 +544,31 @@ describe("sidebar group visibility", () => {
       "done",
       "attention",
     ]);
-    const { result, rerender } = renderHook(
-      ({ rows, expanded }) =>
-        useLimitedSidebarGroup({
-          items: rows,
-          selection: null,
-          expanded,
-          collapsed: false,
-          policy,
-        }),
-      { initialProps: { rows: items, expanded: false } },
-    );
-    expect(names(result.current.visibleItems)).toEqual([
+    const select = (rows: typeof items, expanded: boolean) => selectRows(rows, { expanded });
+    expect(names(select(items, false).items)).toEqual([
       ...names(items.slice(0, LIMIT)),
       `row-${LIMIT + 1}`,
       `row-${LIMIT + 3}`,
       `row-${LIMIT + 5}`,
     ]);
-    rerender({ rows: items, expanded: true });
-    expect(result.current.visibleItems).toEqual(items);
-    rerender({ rows: items.map((item) => ({ ...item, statusBucket: "running" })), expanded: true });
-    expect(result.current.canToggle).toBe(false);
-    rerender({ rows: items.slice(0, 3), expanded: true });
-    expect(result.current.canToggle).toBe(false);
-    rerender({ rows: items.toReversed(), expanded: true });
-    expect(result.current.visibleItems).toEqual(items.toReversed());
-    rerender({ rows: items.toReversed(), expanded: false });
-    expect(names(result.current.visibleItems)).toEqual(names(items.toReversed().slice(0, LIMIT)));
+    expect(select(items, true).items.map((row) => row.entry)).toEqual(items);
+    expect(
+      select(
+        items.map((item) => ({ ...item, statusBucket: "running" })),
+        true,
+      ).more,
+    ).toBeNull();
+    expect(select(items.slice(0, 3), true).more).toBeNull();
+    expect(select(items.toReversed(), true).items.map((row) => row.entry)).toEqual(
+      items.toReversed(),
+    );
+    expect(names(select(items.toReversed(), false).items)).toEqual(
+      names(items.toReversed().slice(0, LIMIT)),
+    );
     const newest = { ...items[0], workspaceId: "new", workspaceKey: "srv:new" };
-    rerender({ rows: [newest, ...items], expanded: false });
-    expect(result.current.visibleItems[0]).toBe(newest);
-    expect(result.current.visibleItems).toHaveLength(LIMIT + 3);
-  });
-
-  it("shows the reveal its owner passes in on every mount", () => {
-    // A native drop remounts every project block it moves, so the group holds no reveal of its
-    // own. Only the native list remounts rows; the browser list never does, so no test here can
-    // drive that remount.
-    const items = entries([...Array(7).fill("done"), "running", "done", "failed", "done"]);
-    const first = renderHook(() =>
-      useLimitedSidebarGroup({ items, selection: null, expanded: true, collapsed: false, policy }),
-    );
-    expect(first.result.current.visibleItems).toEqual(items);
-    first.unmount();
-    const remounted = renderHook(() =>
-      useLimitedSidebarGroup({ items, selection: null, expanded: true, collapsed: false, policy }),
-    );
-    expect(remounted.result.current.visibleItems).toEqual(items);
+    const withNewest = select([newest, ...items], false);
+    expect(withNewest.items[0]?.entry).toBe(newest);
+    expect(withNewest.items).toHaveLength(LIMIT + 3);
   });
 
   it("follows effective pending creation, recovery and agent activity without changing Created order", () => {
@@ -600,7 +577,7 @@ describe("sidebar group visibility", () => {
       id: `row-${LIMIT + 1}`,
       projectId: "project-a",
       projectDisplayName: "Project A",
-      name: "Row 12",
+      name: `Row ${LIMIT + 1}`,
     });
     const pending = {
       draftId: "draft",
@@ -612,27 +589,17 @@ describe("sidebar group visibility", () => {
       timestamp: 1234,
       lifecycle: "active" as const,
     };
-    const { result, rerender } = renderHook(
-      ({ last }) =>
-        useLimitedSidebarGroup({
-          items: [...items.slice(0, LIMIT), last],
-          selection: null,
-          expanded: false,
-          collapsed: false,
-          policy,
-        }),
-      { initialProps: { last: items[LIMIT] } },
-    );
-    expect(result.current.visibleItems).toHaveLength(LIMIT);
+    const selectWithLast = (last: (typeof items)[number]) =>
+      selectRows([...items.slice(0, LIMIT), last]);
+    expect(selectWithLast(items[LIMIT]).items).toHaveLength(LIMIT);
     const creating = createSidebarWorkspaceEntry({
       serverId: SERVER_ID,
       workspace: descriptor,
       pendingCreateAttempts: { draft: pending },
     });
     expect(creating.statusBucket).toBe("running");
-    rerender({ last: creating });
-    expect(names(result.current.visibleItems)).toEqual([
-      ...names(items.slice(0, LIMIT)),
+    expect(names(selectWithLast(creating).items)).toEqual([
+      ...items.slice(0, LIMIT).map((item) => item.workspaceId),
       `row-${LIMIT + 1}`,
     ]);
     const abandoned = createSidebarWorkspaceEntry({
@@ -640,9 +607,7 @@ describe("sidebar group visibility", () => {
       workspace: descriptor,
       pendingCreateAttempts: { draft: { ...pending, lifecycle: "abandoned" } },
     });
-    rerender({ last: abandoned });
-    expect(result.current.visibleItems).toHaveLength(LIMIT);
-    rerender({ last: creating });
+    expect(selectWithLast(abandoned).items).toHaveLength(LIMIT);
     for (const status of ["running", "attention", "needs_input", "failed", "done"] as const) {
       const last = createSidebarWorkspaceEntry({
         serverId: SERVER_ID,
@@ -652,27 +617,21 @@ describe("sidebar group visibility", () => {
         ]),
       });
       expect(last.statusBucket).toBe(status);
-      rerender({ last });
-      expect(names(result.current.visibleItems)).toEqual(
+      expect(names(selectWithLast(last).items)).toEqual(
         status === "done"
-          ? names(items.slice(0, LIMIT))
-          : [...names(items.slice(0, LIMIT)), `row-${LIMIT + 1}`],
+          ? items.slice(0, LIMIT).map((item) => item.workspaceId)
+          : [...items.slice(0, LIMIT).map((item) => item.workspaceId), `row-${LIMIT + 1}`],
       );
     }
   });
 
   it("preserves the twenty-row pinned policy regardless of status", () => {
     const items = entries(Array(21).fill("running"));
-    const { result, rerender } = renderHook(
-      ({ expanded }) =>
-        useLimitedSidebarGroup({ items, selection: null, expanded, collapsed: false }),
-      { initialProps: { expanded: false } },
-    );
-    expect(result.current.visibleItems).toEqual(items.slice(0, 20));
-    expect(result.current.canToggle).toBe(true);
-    rerender({ expanded: true });
-    expect(result.current.visibleItems).toEqual(items);
-    rerender({ expanded: false });
-    expect(result.current.visibleItems).toHaveLength(20);
+    const pinnedPolicy = { kind: "pinned" as const };
+    const collapsed = selectRows(items, { policy: pinnedPolicy });
+    expect(collapsed.items.map((row) => row.entry)).toEqual(items.slice(0, 20));
+    expect(collapsed.more).not.toBeNull();
+    const expanded = selectRows(items, { expanded: true, policy: pinnedPolicy });
+    expect(expanded.items.map((row) => row.entry)).toEqual(items);
   });
 });

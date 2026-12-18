@@ -14,7 +14,7 @@ import React, {
 } from "react";
 import { Pressable, Text, View, type LayoutChangeEvent } from "react-native";
 import { useFilePanelOpenWithMenu } from "@/file-panels";
-import { useFileTabMenu } from "@/screens/workspace/use-file-tab-menu";
+import { FileTabMenu } from "@/screens/workspace/use-file-tab-menu";
 import CopyX from "lucide-react-native/icons/copy-x";
 import ArrowLeftToLine from "lucide-react-native/icons/arrow-left-to-line";
 import ArrowRightToLine from "lucide-react-native/icons/arrow-right-to-line";
@@ -82,6 +82,7 @@ import { TrailingActionScrim } from "@/components/ui/trailing-action-scrim";
 import { useCompactTimeAgo } from "@/hooks/use-time-ago";
 import { formatCompactTimeAgoAsProse } from "@/utils/time";
 import { WorkspaceNewTabMenuContent } from "@/screens/workspace/workspace-new-tab-menu";
+import type { WorkspaceRef } from "@/workspace/ref";
 import {
   paneContentToolbarIconSize,
   paneContentToolbarTrailingPadding,
@@ -221,7 +222,7 @@ interface WorkspaceNewTabButtonProps {
   panePanelKinds: PanePanelKinds;
   host: PaneHost;
   launchPurpose: WorkspaceTabLaunchPurpose;
-  serverId: string;
+  workspace: WorkspaceRef;
   paneId?: string;
   shortcutKeys: ShortcutKey[][] | null;
   placement: "inline" | "toolbar";
@@ -231,7 +232,7 @@ function WorkspaceNewTabButton({
   panePanelKinds,
   host,
   launchPurpose,
-  serverId,
+  workspace,
   paneId,
   shortcutKeys,
   placement,
@@ -250,7 +251,7 @@ function WorkspaceNewTabButton({
         <ThemedPlus size={TAB_RAIL_GLYPH_SIZE} uniProps={extraMutedColorMapping} />
       </ToolbarButton>
       <WorkspaceNewTabMenuContent
-        serverId={serverId}
+        workspace={workspace}
         purpose={launchPurpose}
         host={host}
         panePanelKinds={panePanelKinds}
@@ -270,7 +271,7 @@ function WorkspacePaneToolbarActions({
   showSplitActions,
   showMaximizeAction,
   paneMaximized,
-  serverId,
+  workspace,
   paneId,
   newTabShortcutKeys,
   onSplitRight,
@@ -284,7 +285,7 @@ function WorkspacePaneToolbarActions({
   showSplitActions: boolean;
   showMaximizeAction: boolean;
   paneMaximized: boolean;
-  serverId: string;
+  workspace: WorkspaceRef;
   paneId?: string;
   newTabShortcutKeys: ShortcutKey[][] | null;
   onSplitRight?: () => void;
@@ -322,7 +323,7 @@ function WorkspacePaneToolbarActions({
           host={host}
           launchPurpose={launchPurpose}
           placement="toolbar"
-          serverId={serverId}
+          workspace={workspace}
           paneId={paneId}
           shortcutKeys={newTabShortcutKeys}
         />
@@ -533,8 +534,7 @@ export interface WorkspaceDesktopTabsRowProps {
   isFocused?: boolean;
   ownsKeyboardShortcuts?: boolean;
   tabs: WorkspaceDesktopTabRowItem[];
-  normalizedServerId: string;
-  normalizedWorkspaceId: string;
+  workspace: WorkspaceRef;
   setHoveredCloseTabKey: Dispatch<SetStateAction<string | null>>;
   onNavigateTab: (tabId: string) => void;
   onCloseTab: (tabId: string) => Promise<void> | void;
@@ -571,8 +571,7 @@ interface ResolvedWorkspaceDesktopTabsRowProps extends Omit<WorkspaceDesktopTabs
 
 interface WorkspaceDesktopTabPresentationSlotProps {
   tab: WorkspaceTabDescriptor;
-  serverId: string;
-  workspaceId: string;
+  workspace: WorkspaceRef;
   onResolve: (tabKey: string, presentation: WorkspaceTabPresentation) => void;
 }
 
@@ -580,12 +579,11 @@ const EMPTY_RESOLVED_TAB_ROWS: ResolvedWorkspaceDesktopTabRowItem[] = [];
 
 function WorkspaceDesktopTabPresentationSlot({
   tab,
-  serverId,
-  workspaceId,
+  workspace,
   onResolve,
 }: WorkspaceDesktopTabPresentationSlotProps) {
   return (
-    <WorkspaceTabPresentationResolver tab={tab} serverId={serverId} workspaceId={workspaceId}>
+    <WorkspaceTabPresentationResolver tab={tab} workspace={workspace}>
       {(presentation) => (
         <WorkspaceDesktopTabPresentationCommit
           tabKey={tab.key}
@@ -735,8 +733,7 @@ function TabHandleContent({
 }
 
 function TabChip({
-  serverId,
-  workspaceId,
+  workspace,
   tab,
   isActive,
   isDragging,
@@ -756,8 +753,7 @@ function TabChip({
   onCloseTab,
   dragHandleProps,
 }: {
-  serverId: string;
-  workspaceId: string;
+  workspace: WorkspaceRef;
   tab: WorkspaceTabDescriptor;
   isActive: boolean;
   isDragging: boolean;
@@ -780,16 +776,6 @@ function TabChip({
 }) {
   const { closeButtonTestId, contextMenuTestId, menuEntries } = resolvedTab;
   const { t } = useTranslation();
-  const openWith = useFilePanelOpenWithMenu(
-    { serverId, workspaceId, tabId: tab.tabId },
-    contextMenuTestId,
-  );
-  const fileMenu = useFileTabMenu({
-    serverId,
-    workspaceId,
-    tab,
-    testIDBase: contextMenuTestId,
-  });
   const middleClickRef = useMiddleClickClose(
     useCallback(() => void onCloseTab(tab.tabId), [onCloseTab, tab.tabId]),
   );
@@ -938,7 +924,7 @@ function TabChip({
           >
             {tab.target.kind === "agent" ? (
               <AgentTabTooltipBody
-                serverId={serverId}
+                serverId={workspace.serverId}
                 agentId={tab.target.agentId}
                 title={tooltipLabel}
               />
@@ -990,25 +976,66 @@ function TabChip({
           </View>
         ) : null}
 
-        <ContextMenuContent
-          align="start"
-          minWidth={DROPDOWN_WIDTH}
-          pages={openWith.pages}
-          testID={contextMenuTestId}
-        >
-          {tabMenuEntries.map((entry) => {
-            if (entry.kind === "separator") return <ContextMenuSeparator key={entry.key} />;
-            if (entry.kind === "file-actions") {
-              return <Fragment key={entry.key}>{fileMenu}</Fragment>;
-            }
-            if (entry.kind === "file-panel-open-with") {
-              return <Fragment key={entry.key}>{openWith.trigger}</Fragment>;
-            }
-            return <TabContextMenuItem key={entry.key} entry={entry} />;
-          })}
-        </ContextMenuContent>
+        {tabMenuEntries.some((entry) => entry.kind === "file-panel-open-with") ? (
+          <DesktopFileTabMenu
+            workspace={workspace}
+            tab={tab}
+            testId={contextMenuTestId}
+            entries={tabMenuEntries}
+          />
+        ) : (
+          renderDesktopTabMenu({
+            workspace,
+            tab,
+            testId: contextMenuTestId,
+            entries: tabMenuEntries,
+          })
+        )}
       </ContextMenu>
     </View>
+  );
+}
+
+interface DesktopTabMenuProps {
+  workspace: WorkspaceRef;
+  tab: WorkspaceTabDescriptor;
+  testId: string;
+  entries: readonly WorkspaceTabMenuEntry[];
+}
+
+function DesktopFileTabMenu(props: DesktopTabMenuProps) {
+  const { workspace, tab, testId } = props;
+  const openWith = useFilePanelOpenWithMenu({ workspace, tabId: tab.tabId }, testId);
+  return renderDesktopTabMenu({ ...props, openWith });
+}
+
+function renderDesktopTabMenu({
+  workspace,
+  tab,
+  testId,
+  entries,
+  openWith,
+}: DesktopTabMenuProps & { openWith?: ReturnType<typeof useFilePanelOpenWithMenu> }) {
+  return (
+    <ContextMenuContent
+      align="start"
+      minWidth={DROPDOWN_WIDTH}
+      pages={openWith?.pages}
+      testID={testId}
+    >
+      {entries.map((entry) => {
+        if (entry.kind === "separator") return <ContextMenuSeparator key={entry.key} />;
+        if (entry.kind === "file-actions") {
+          return (
+            <FileTabMenu key={entry.key} workspace={workspace} tab={tab} testIDBase={testId} />
+          );
+        }
+        if (entry.kind === "file-panel-open-with") {
+          return <Fragment key={entry.key}>{openWith?.trigger}</Fragment>;
+        }
+        return <TabContextMenuItem key={entry.key} entry={entry} />;
+      })}
+    </ContextMenuContent>
   );
 }
 
@@ -1083,8 +1110,7 @@ export function WorkspaceDesktopTabsRow(props: WorkspaceDesktopTabsRowProps) {
         <WorkspaceDesktopTabPresentationSlot
           key={`${tab.key}:${tab.kind}`}
           tab={tab}
-          serverId={props.normalizedServerId}
-          workspaceId={props.normalizedWorkspaceId}
+          workspace={props.workspace}
           onResolve={handlePresentation}
         />
       ))}
@@ -1225,8 +1251,7 @@ function ResolvedWorkspaceDesktopTabsRow({
   ownsKeyboardShortcuts = isFocused,
   tabs,
   expectedTabKeys,
-  normalizedServerId,
-  normalizedWorkspaceId,
+  workspace,
   setHoveredCloseTabKey,
   onNavigateTab,
   onCloseTab,
@@ -1405,8 +1430,7 @@ function ResolvedWorkspaceDesktopTabsRow({
       return (
         <ResolvedDesktopTabChip
           key={`${item.tab.key}:${item.tab.kind}`}
-          serverId={normalizedServerId}
-          workspaceId={normalizedWorkspaceId}
+          workspace={workspace}
           item={item}
           isFocused={isFocused}
           isDragging={isActive}
@@ -1440,8 +1464,7 @@ function ResolvedWorkspaceDesktopTabsRow({
       isFocused,
       layout.closeButtonPolicy,
       layout.items,
-      normalizedServerId,
-      normalizedWorkspaceId,
+      workspace,
       onCloseOtherTabs,
       onCloseTab,
       onCloseTabsToLeft,
@@ -1523,7 +1546,7 @@ function ResolvedWorkspaceDesktopTabsRow({
               host={host}
               launchPurpose={launchPurpose}
               placement="inline"
-              serverId={normalizedServerId}
+              workspace={workspace}
               paneId={paneId}
               shortcutKeys={newTabKeys}
             />
@@ -1545,7 +1568,7 @@ function ResolvedWorkspaceDesktopTabsRow({
         showSplitActions={showPaneSplitActions}
         showMaximizeAction={showPaneMaximizeAction}
         paneMaximized={paneMaximized}
-        serverId={normalizedServerId}
+        workspace={workspace}
         paneId={paneId}
         newTabShortcutKeys={newTabKeys}
         onSplitRight={onSplitRight}
@@ -1558,8 +1581,7 @@ function ResolvedWorkspaceDesktopTabsRow({
   return <RenderProfile id="WorkspaceDesktopTabsRow">{row}</RenderProfile>;
 }
 function ResolvedDesktopTabChip({
-  serverId,
-  workspaceId,
+  workspace,
   item,
   isFocused,
   isDragging,
@@ -1586,8 +1608,7 @@ function ResolvedDesktopTabChip({
   showDropIndicatorBefore,
   showDropIndicatorAfter,
 }: {
-  serverId: string;
-  workspaceId: string;
+  workspace: WorkspaceRef;
   item: ResolvedWorkspaceDesktopTabRowItem;
   isFocused: boolean;
   isDragging: boolean;
@@ -1669,8 +1690,7 @@ function ResolvedDesktopTabChip({
         <View style={[styles.tabDropIndicator, styles.tabDropIndicatorBefore]} />
       ) : null}
       <TabChip
-        serverId={serverId}
-        workspaceId={workspaceId}
+        workspace={workspace}
         tab={item.tab}
         isActive={item.isActive}
         isDragging={isDragging}
