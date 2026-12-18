@@ -81,6 +81,7 @@ import {
   setWorkspaceActivePaseoBrowserId,
   unregisterPaseoBrowserHost,
 } from "./features/browser-webviews/index.js";
+import { installBrowserWebviewGoogleSignInUserAgent } from "./features/browser-webviews/google-sign-in-user-agent.js";
 import { isNamedBrowserProfileSlug, parseBrowserPartition } from "./features/browser-partition.js";
 import {
   clearPaseoBrowserProfile,
@@ -1009,7 +1010,9 @@ async function createWindow(
       return;
     }
     if (params.partition) {
-      installBrowserWebviewSessionPermissions(session.fromPartition(params.partition));
+      const browserSession = session.fromPartition(params.partition);
+      installBrowserWebviewSessionPermissions(browserSession);
+      installBrowserWebviewGoogleSignInUserAgent(browserSession, app.userAgentFallback);
     }
     webPreferences.nodeIntegration = false;
     // The sandboxed keyboard preload must run in every frame so focused iframes keep
