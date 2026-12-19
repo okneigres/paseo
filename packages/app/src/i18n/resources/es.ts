@@ -499,6 +499,10 @@ export const es: TranslationResources = {
       attach: "Adjuntar grabación",
       failed: "Fallo en el dictado:{{error}}",
       failedRetry: "El dictado falló. Toca reintentar.",
+      empty: {
+        noAudio: "No se grabó audio. ¿Otra app está usando el micrófono?",
+        noTranscript: "No se devolvió ninguna transcripción. Toca reintentar.",
+      },
     },
     question: {
       responseFailed: "No se pudo enviar tu respuesta. Inténtalo de nuevo.",
@@ -2585,6 +2589,7 @@ export const es: TranslationResources = {
       both: "Rebobinar conversaciones y archivos",
     },
     errors: {
+      missingImages: "No se pudieron restaurar algunas imágenes.",
       failed: "No se pudo rebobinar el agente",
     },
   },

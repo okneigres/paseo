@@ -2,11 +2,13 @@ import { describe, expect, it, vi } from "vitest";
 import {
   computeCanStartDictation,
   type MessageInputEnterContext,
+  type MessageInputKeyboardActionKind,
   resolveActiveSendBehavior,
   resolveComposerSubmitBehavior,
   resolveComposerSurfacePresentation,
   resolveComposerSurfaceText,
   resolveGlyphRailOffset,
+  resolvePromptResetKey,
   resolveMessageInputEnterAction,
   resolveRetainedSelection,
   resolveShouldSubmitOnEnter,
@@ -20,14 +22,25 @@ import {
 const connected = { isConnected: true } as never;
 const disconnected = { isConnected: false } as never;
 
-function createDictationKeyboard({ startsRecording }: { startsRecording: boolean }) {
+function createDictationKeyboard({
+  startsRecording,
+  emptyResult = false,
+}: {
+  startsRecording: boolean;
+  emptyResult?: boolean;
+}) {
   let isRecording = false;
   const actions: string[] = [];
 
   return {
     actions,
-    pressDictationShortcut: () =>
-      runMessageInputKeyboardAction("dictation-toggle", {
+    press: (action: MessageInputKeyboardActionKind) =>
+      runMessageInputKeyboardAction(action, {
+        discardEmptyResult: emptyResult
+          ? () => {
+              actions.push("discard");
+            }
+          : null,
         focusInput: () => undefined,
         isDictationRecording: () => isRecording,
         startDictation: () => {
@@ -39,7 +52,9 @@ function createDictationKeyboard({ startsRecording }: { startsRecording: boolean
           isRecording = false;
         },
         cancelDictation: () => undefined,
-        toggleRealtimeVoice: () => undefined,
+        toggleRealtimeVoice: () => {
+          actions.push("voice");
+        },
         isRealtimeVoiceActive: false,
         toggleRealtimeVoiceMute: () => undefined,
       }),
@@ -151,12 +166,22 @@ describe("computeCanStartDictation", () => {
 });
 
 describe("dictation keyboard behavior", () => {
+  it("keeps voice and recording shortcuts from replacing an empty result", () => {
+    const keyboard = createDictationKeyboard({ startsRecording: true, emptyResult: true });
+    expect(keyboard.press("voice-toggle")).toBe(true);
+    expect(keyboard.press("dictation-toggle")).toBe(true);
+    expect(keyboard.press("dictation-confirm")).toBe(false);
+    expect(keyboard.actions).toEqual([]);
+    expect(keyboard.press("dictation-cancel")).toBe(true);
+    expect(keyboard.actions).toEqual(["discard"]);
+  });
+
   it("starts dictation again after the previous dictation finishes", () => {
     const keyboard = createDictationKeyboard({ startsRecording: true });
 
-    keyboard.pressDictationShortcut();
-    keyboard.pressDictationShortcut();
-    keyboard.pressDictationShortcut();
+    keyboard.press("dictation-toggle");
+    keyboard.press("dictation-toggle");
+    keyboard.press("dictation-toggle");
 
     expect(keyboard.actions).toEqual(["start", "confirm", "start"]);
   });
@@ -164,8 +189,8 @@ describe("dictation keyboard behavior", () => {
   it("can retry when starting dictation does not enter the recording state", () => {
     const keyboard = createDictationKeyboard({ startsRecording: false });
 
-    keyboard.pressDictationShortcut();
-    keyboard.pressDictationShortcut();
+    keyboard.press("dictation-toggle");
+    keyboard.press("dictation-toggle");
 
     expect(keyboard.actions).toEqual(["start", "start"]);
   });
@@ -574,6 +599,18 @@ describe("composer surface text", () => {
     expect(resolveComposerSurfaceText("Live edited draft", replacement, "draft:0")).toBe(
       "Live edited draft",
     );
+  });
+});
+
+describe("prompt reset key", () => {
+  it("reloads the editor, dropping its undo history, when a draft loads", () => {
+    const hydrated = { kind: "hydrated" as const, key: "agent:1", text: "Saved draft" };
+    expect(resolvePromptResetKey("agent:0", hydrated)).toBe("agent:1");
+  });
+
+  it("keeps undo history when the composer rewrites the text being edited", () => {
+    const replaced = { kind: "replace" as const, key: "agent:2", text: "Rewritten" };
+    expect(resolvePromptResetKey("agent:1", replaced)).toBe("agent:1");
   });
 });
 

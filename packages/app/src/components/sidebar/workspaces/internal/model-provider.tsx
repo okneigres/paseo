@@ -14,7 +14,10 @@ import { QueryClientContext, type QueryClient } from "@tanstack/react-query";
 import { usePathname } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useSidebarRowItems } from "@/components/sidebar/display-preferences/model";
-import { filterWorkspacesByLabels } from "@/components/sidebar/sidebar-labels";
+import {
+  filterWorkspacesByLabels,
+  resolveActiveLabelFilter,
+} from "@/components/sidebar/sidebar-labels";
 import {
   filterWorkspacesByProjects,
   resolveActiveProjectFilters,
@@ -48,15 +51,13 @@ import { useSidebarOrderStore } from "@/stores/sidebar-order-store";
 import { useSidebarSeparatorsStore } from "@/stores/sidebar-separators-store";
 import {
   hasActiveSidebarLabelFilter,
+  type SidebarLabelFilter,
   useSidebarViewStore,
   type SidebarGroupMode,
 } from "@/stores/sidebar-view-store";
 import { resolveSidebarProjectIconTargets } from "@/utils/sidebar-project-row-model";
 import type { SidebarShortcutModel } from "@/utils/sidebar-shortcuts";
-import {
-  hasAuthoritativeWorkspaceLabelCatalog,
-  useWorkspaceLabelProjection,
-} from "@/workspace-labels";
+import { useWorkspaceLabelProjection } from "@/workspace-labels";
 import {
   buildSidebarProjection,
   buildSidebarShortcutsProjection,
@@ -306,6 +307,7 @@ export interface SidebarDisplayModel {
   allProjects: SidebarProjectEntry[];
   /** The project filter as it is actually being applied — see `resolveActiveProjectFilters`. */
   resolvedProjectFilters: readonly string[];
+  resolvedLabelFilter: SidebarLabelFilter;
   workspaceSortSupported: boolean;
 }
 
@@ -377,6 +379,7 @@ function createSidebarModelStores(): SidebarModelStores {
     displayStore: new ExternalValueStore<SidebarDisplayModel>({
       allProjects: EMPTY_PROJECTS,
       resolvedProjectFilters: EMPTY_STRINGS,
+      resolvedLabelFilter: { labels: [] },
       workspaceSortSupported: true,
     }),
     visualStore: new ExternalValueStore<SidebarVisualSnapshot>({
@@ -402,6 +405,7 @@ function areDisplayModelsEqual(a: SidebarDisplayModel, b: SidebarDisplayModel): 
   if (
     a.allProjects !== b.allProjects ||
     a.workspaceSortSupported !== b.workspaceSortSupported ||
+    a.resolvedLabelFilter !== b.resolvedLabelFilter ||
     a.resolvedProjectFilters.length !== b.resolvedProjectFilters.length
   ) {
     return false;
@@ -443,8 +447,7 @@ function useSidebarFilteredData(options: {
   const labelFilter = useSidebarViewStore((state) => state.labelFilter);
   const projectFilters = useSidebarViewStore((state) => state.projectFilters);
   const hostFilters = useSidebarViewStore((state) => state.hostFilters);
-  const reconcileLabelFilter = useSidebarViewStore((state) => state.reconcileLabelFilter);
-  const { hosts: labelHosts } = useWorkspaceLabelProjection();
+  const labelProjection = useWorkspaceLabelProjection();
 
   const collapsedProjectKeys = useSidebarCollapsedSectionsStore(
     (state) => state.collapsedProjectKeys,
@@ -460,17 +463,6 @@ function useSidebarFilteredData(options: {
   const projectOrder = useSidebarOrderStore((state) => state.projectOrder);
   const separators = useSidebarSeparatorsStore((state) => state.separators);
 
-  const availableLabelNames = useMemo(
-    () => labelHosts.flatMap((host) => host.labels.map((label) => label.name)),
-    [labelHosts],
-  );
-  const hasAuthoritativeLabelCatalog = hasAuthoritativeWorkspaceLabelCatalog(labelHosts);
-  useEffect(() => {
-    if (!hasAuthoritativeLabelCatalog) return;
-    reconcileLabelFilter(availableLabelNames);
-  }, [availableLabelNames, hasAuthoritativeLabelCatalog, reconcileLabelFilter]);
-
-  const hasActiveLabelFilter = hasActiveSidebarLabelFilter(labelFilter);
   const hasActiveHostFilter = hostFilters.length > 0;
   const resolvedProjectFilters = useMemo(
     () =>
@@ -483,13 +475,26 @@ function useSidebarFilteredData(options: {
   const hasActiveProjectFilter = resolvedProjectFilters.length > 0;
 
   const needsEntries =
-    options.entriesEnabled || groupMode !== "project" || hasActiveLabelFilter || !showBackground;
+    options.entriesEnabled ||
+    groupMode !== "project" ||
+    hasActiveSidebarLabelFilter(labelFilter) ||
+    !showBackground;
   const workspaceEntriesByKey = useSidebarWorkspaceEntries(
     list.workspacePlacements,
     needsEntries,
     options.initialPreviousEntries,
   );
 
+  const resolvedLabelFilter = useMemo(
+    () =>
+      resolveActiveLabelFilter({
+        filter: labelFilter,
+        projection: labelProjection,
+        workspaces: workspaceEntriesByKey.values(),
+      }),
+    [labelFilter, labelProjection, workspaceEntriesByKey],
+  );
+  const hasActiveLabelFilter = hasActiveSidebarLabelFilter(resolvedLabelFilter);
   const filteredWorkspaceEntriesByKey = useMemo(() => {
     if (!needsEntries) return EMPTY_WORKSPACE_ENTRIES;
     if (showBackground && !hasActiveProjectFilter && !hasActiveLabelFilter) {
@@ -501,13 +506,13 @@ function useSidebarFilteredData(options: {
     });
     const filtered = filterWorkspacesByLabels({
       workspaces: byProject.filter((workspace) => showBackground || !workspace.background),
-      ...labelFilter,
+      ...resolvedLabelFilter,
     });
     return new Map(filtered.map((workspace) => [workspace.workspaceKey, workspace]));
   }, [
     hasActiveLabelFilter,
     hasActiveProjectFilter,
-    labelFilter,
+    resolvedLabelFilter,
     needsEntries,
     resolvedProjectFilters,
     showBackground,
@@ -585,6 +590,7 @@ function useSidebarFilteredData(options: {
     hasActiveHostFilter,
     hasActiveProjectFilter,
     hasActiveLabelFilter,
+    resolvedLabelFilter,
     resolvedProjectFilters,
     collapsedProjectKeys,
     collapsedWorkspaceGroupKeys,
@@ -854,6 +860,7 @@ function SidebarVisualProducerCore({
     stores.displayStore.publish(
       {
         allProjects: data.list.projects,
+        resolvedLabelFilter: data.resolvedLabelFilter,
         resolvedProjectFilters: data.resolvedProjectFilters,
         workspaceSortSupported: data.list.workspaceSortSupported,
       },
@@ -889,6 +896,7 @@ function SidebarVisualProducerCore({
     data.list.refreshAll,
     data.list.registeredHostIdsKey,
     data.list.workspaceSortSupported,
+    data.resolvedLabelFilter,
     data.resolvedProjectFilters,
     effectiveScrollResetVersion,
     projection,

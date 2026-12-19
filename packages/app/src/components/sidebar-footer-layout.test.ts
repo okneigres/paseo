@@ -89,6 +89,69 @@ describe("sidebar footer layout", () => {
     });
   });
 
+  it("keeps core chrome inline before plugin actions and overflows plugin actions right-to-left", () => {
+    const actions = sidebarFooterActions({ usageItemShown: true });
+    const plugins = ["plugin:sample:inbox", "plugin:sample:environment"] as const;
+
+    // 7 slots = 6 inline + caret: all 6 core icons stay inline while both plugin actions overflow.
+    expect(
+      resolveSidebarFooterLayout({
+        rowWidth: 7 * TOUCH + 2 * ROW_PADDING,
+        controlSize: TOUCH,
+        rowPadding: ROW_PADDING,
+        actions,
+        pluginActions: plugins,
+      }),
+    ).toEqual({
+      inline: ["add-project", "add-separator", "hosts", "schedules", "archived", "settings"],
+      overflow: ["plugin:sample:inbox", "plugin:sample:environment", "help"],
+    });
+
+    // 8 slots with 3 plugins (10 total = 7 inline + caret): Schedules and Archived stay inline
+    // before plugin actions while Help, Settings, and plugin icons overflow right-to-left.
+    expect(
+      resolveSidebarFooterLayout({
+        rowWidth: 8 * TOUCH + 2 * ROW_PADDING,
+        controlSize: TOUCH,
+        rowPadding: ROW_PADDING,
+        actions,
+        pluginActions: [...plugins, "plugin:sample:logs"],
+      }),
+    ).toEqual({
+      inline: [
+        "add-project",
+        "add-separator",
+        "hosts",
+        "schedules",
+        "archived",
+        "help",
+        "settings",
+      ],
+      overflow: ["plugin:sample:inbox", "plugin:sample:environment", "plugin:sample:logs"],
+    });
+
+    // 4 slots = 3 inline + caret: Settings, Add project, Hosts survive; the rest overflow.
+    expect(
+      resolveSidebarFooterLayout({
+        rowWidth: 4 * TOUCH + 2 * ROW_PADDING,
+        controlSize: TOUCH,
+        rowPadding: ROW_PADDING,
+        actions,
+        pluginActions: plugins,
+      }),
+    ).toEqual({
+      inline: ["add-project", "hosts", "settings"],
+      overflow: [
+        "add-separator",
+        "schedules",
+        "archived",
+        "plugin:sample:inbox",
+        "plugin:sample:environment",
+        "help",
+      ],
+    });
+  });
+
   it("puts everything behind the caret when only the caret fits", () => {
     expect(layout(TOUCH + 2 * ROW_PADDING - 10, TOUCH)).toEqual({
       inline: [],

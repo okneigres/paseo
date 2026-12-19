@@ -71,6 +71,7 @@ export class SherpaParakeetRealtimeTranscriptionSession
   private generation = 0;
   // Decodes run one at a time, in the order they were asked for.
   private chain: Promise<void> = Promise.resolve();
+  private queuedTasks = 0;
   private lastDecodeAt = 0;
   private lastDecodeMs = 0;
   private partialInFlight = false;
@@ -119,20 +120,23 @@ export class SherpaParakeetRealtimeTranscriptionSession
     const tail = this.pcm16;
     const frozen = this.frozen;
 
+    this.previousSegmentId = segmentId;
+    this.currentSegmentId = uuidv4();
+    this.lastPartialText = "";
+    this.pcm16 = Buffer.alloc(0);
+    this.frozen = [];
+    this.partialPending = false;
+    this.emit("committed", { segmentId, previousSegmentId });
+
     void (async () => {
       try {
         // Queued behind the cut-off parts, so by the time this resolves they are done.
         const tailText = await this.enqueue(() => this.decode(tail));
-        if (generation !== this.generation) {
+        if (!this.connected || generation !== this.generation) {
           return;
         }
         const finalText = joinTexts([...frozen.map((piece) => piece.text), tailText]);
-
-        this.emit("committed", { segmentId, previousSegmentId });
         this.emit("transcript", { segmentId, transcript: finalText, isFinal: true });
-
-        this.previousSegmentId = segmentId;
-        this.resetSegment();
       } catch (err) {
         this.emit("error", err instanceof Error ? err : new Error(String(err)));
       }
@@ -168,10 +172,17 @@ export class SherpaParakeetRealtimeTranscriptionSession
   }
 
   private enqueue<T>(task: () => Promise<T>): Promise<T> {
+    this.queuedTasks += 1;
     const run = this.chain.then(task, task);
     this.chain = run.then(
-      () => undefined,
-      () => undefined,
+      () => {
+        this.queuedTasks -= 1;
+        return undefined;
+      },
+      () => {
+        this.queuedTasks -= 1;
+        return undefined;
+      },
     );
     return run;
   }
@@ -229,11 +240,16 @@ export class SherpaParakeetRealtimeTranscriptionSession
     const frozenTexts = this.frozen.map((piece) => piece.text);
     const tail = this.pcm16;
     try {
-      const started = Date.now();
-      const tailText = await this.enqueue(() => this.decode(tail));
-      this.lastDecodeAt = Date.now();
-      this.lastDecodeMs = this.lastDecodeAt - started;
-      if (generation !== this.generation) {
+      const decodeTail = () => this.decode(tail);
+      const tailText =
+        typeof this.engine.recognizer.decodeAsync !== "function" && this.queuedTasks === 0
+          ? await decodeTail()
+          : await this.enqueue(decodeTail);
+      if (
+        !this.connected ||
+        generation !== this.generation ||
+        segmentId !== this.currentSegmentId
+      ) {
         return;
       }
       const text = joinTexts([...frozenTexts, tailText]);
@@ -256,7 +272,7 @@ export class SherpaParakeetRealtimeTranscriptionSession
     if (pcm16.length === 0) {
       return "";
     }
-
+    const startedAt = Date.now();
     const peak = pcm16lePeakAbs(pcm16);
     const peakFloat = peak / 32768.0;
     const targetPeak = 0.6;
@@ -276,6 +292,8 @@ export class SherpaParakeetRealtimeTranscriptionSession
         recognizer.decode(stream);
       }
       const result = recognizer.getResult(stream);
+      this.lastDecodeAt = Date.now();
+      this.lastDecodeMs = Math.max(0, this.lastDecodeAt - startedAt);
       return String(
         (typeof result === "object" && result && "text" in result ? result.text : undefined) ??
           result ??
