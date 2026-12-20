@@ -96,7 +96,10 @@ import {
   type PromptPaste,
   type PromptReplaceOptions,
   type PromptSelection,
+  type PromptTokenizer,
 } from "@/rich-text";
+import { renderPromptToken } from "@/composer/token-pill";
+import { composerLineHeight } from "@/composer/line-height";
 import {
   resolveSendTooltipLabel,
   resolveSubmitAccessibilityHint,
@@ -223,6 +226,8 @@ export interface MessageInputProps {
   textReplacement: TextReplacement;
   /** Replaces the submit icon with this label, still inside the composer's own toolbar row. */
   submitLabel?: string;
+  /** Reads the files, commands and skills shown as pills. Omit to show the prompt as plain text. */
+  tokenize?: PromptTokenizer;
 }
 
 export interface MessageInputRef {
@@ -657,7 +662,7 @@ function promptAppearance(theme: Theme, fontFamily: string): PromptEditorAppeara
   return {
     fontFamily,
     fontSize: theme.fontSize.content,
-    lineHeight: theme.fontSize.content * 1.4,
+    lineHeight: composerLineHeight(theme),
     textColor: theme.colors.foreground,
     placeholderColor: theme.colors.foregroundExtraMuted,
     caretColor: theme.colors.foreground,
@@ -700,6 +705,7 @@ interface ComposerTextSurfaceProps {
   focusHintVisible: boolean;
   focusInputKeys: ShortcutChord | null | undefined;
   focusHintLabel: string;
+  tokenize: PromptTokenizer | undefined;
 }
 
 /**
@@ -762,6 +768,8 @@ function ComposerTextSurface(props: ComposerTextSurfaceProps): React.ReactElemen
         onFocus={props.onFocus}
         onBlur={props.onBlur}
         onRenderedLinesChange={props.compact ? props.onRenderedLinesChange : undefined}
+        tokenize={props.tokenize}
+        renderToken={props.tokenize ? renderPromptToken : undefined}
       />
       {shouldShowFocusHint ? (
         <Text
@@ -1155,6 +1163,7 @@ interface ResolvedMessageInputProps {
   readOnly: boolean;
   textReplacement: TextReplacement;
   submitLabel: string | undefined;
+  tokenize: PromptTokenizer | undefined;
 }
 
 function resolveMessageInputProps(props: MessageInputProps): ResolvedMessageInputProps {
@@ -1205,6 +1214,7 @@ function resolveMessageInputProps(props: MessageInputProps): ResolvedMessageInpu
     readOnly: props.readOnly ?? false,
     textReplacement: props.textReplacement,
     submitLabel: props.submitLabel,
+    tokenize: props.tokenize,
   };
 }
 
@@ -1289,6 +1299,7 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
       readOnly,
       textReplacement,
       submitLabel,
+      tokenize,
     } = resolveMessageInputProps(props);
     const { isPaneFocused } = useComposerKeyboardScope();
     const mode = resolveComposerInputMode(inputMode);
@@ -2071,6 +2082,7 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
             fullscreen={isFullscreen}
             compact={isCompact}
             onRenderedLinesChange={setRenderedLines}
+            tokenize={tokenize}
             focusHintVisible={
               !isFullscreen &&
               supportsConfigurableComposerSendKeys &&
@@ -2111,6 +2123,7 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
         hasLiveText,
         value,
         focusInputKeys,
+        tokenize,
       ],
     );
     const leadingEdge = resolveComposerLeadingEdge({
@@ -2368,7 +2381,7 @@ const styles = StyleSheet.create((theme: Theme) => ({
     fontSize: theme.fontSize.content,
     fontWeight: theme.fontWeight.normal,
     // Native leaves the font's own line box, as the editor does.
-    ...(isWeb ? { lineHeight: theme.fontSize.content * 1.4 } : {}),
+    lineHeight: isWeb ? composerLineHeight(theme) : undefined,
   },
   readOnlyTextMonospace: {
     fontFamily: theme.fontFamily.mono,

@@ -111,7 +111,6 @@ interface BuildWorkspaceDesktopTabActionsInput {
 export interface WorkspaceDesktopTabActions {
   contextMenuTestId: string;
   menuEntries: WorkspaceTabMenuEntry[];
-  closeButtonTestId: string;
 }
 
 function buildCloseBeforeLabel(
@@ -136,7 +135,7 @@ function buildCloseAfterTestIDSuffix(surface: WorkspaceTabMenuSurface): string {
   return surface === "mobile" ? "close-below" : "close-right";
 }
 
-function getCloseButtonTestId(tab: WorkspaceTabDescriptor): string {
+export function getCloseButtonTestId(tab: WorkspaceTabDescriptor): string {
   if (tab.target.kind === "agent") {
     return `workspace-agent-close-${tab.target.agentId}`;
   }
@@ -362,6 +361,5 @@ export function buildWorkspaceDesktopTabActions(
       onCloseOtherTabs: input.onCloseOtherTabs,
       labels: input.labels,
     }),
-    closeButtonTestId: getCloseButtonTestId(input.tab),
   };
 }

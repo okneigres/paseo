@@ -58,7 +58,7 @@ function mountEditor(filename: string): EditorView {
     parent: host,
     state: EditorState.create({
       doc: "# notes\n\ntext",
-      extensions: [proseFontExtension(filename, READING_SIZE), editorTheme(EDITOR_THEME, null)],
+      extensions: [proseFontExtension(filename, READING_SIZE), editorTheme(EDITOR_THEME)],
     }),
   });
   mounted.push(view);
