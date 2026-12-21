@@ -36,6 +36,12 @@ import { useSidebarProjectMarksStore } from "@/stores/sidebar-project-marks-stor
 import { useSidebarSeparatorsStore } from "@/stores/sidebar-separators-store";
 import { buildSidebarProjectRows } from "@/utils/sidebar-project-rows";
 import { mergeWithRemainder } from "@/utils/sidebar-reorder";
+import { ProjectHeaderContextItems } from "@/components/sidebar/project-row-actions";
+import { SidebarWorkspaceContextMenu } from "@/components/sidebar/sidebar-workspace-menu";
+import { useSidebarWorkspaceRowActions } from "@/components/sidebar/use-sidebar-workspace-row-actions";
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/components/ui/context-menu";
+import { useSidebarWorkspacePinController } from "@/hooks/use-sidebar-workspace-pin";
+import { useHostFeature } from "@/runtime/host-features";
 
 /**
  * The 2D view of the sidebar: every separator is a section, projects sit inside it as a tag cloud,
@@ -550,6 +556,7 @@ export function SidebarWorkspaceMap({
                       activeSelection?.serverId === placement.serverId &&
                       activeSelection?.workspaceId === placement.workspaceId
                     }
+                    projectName={openProject.projectName}
                   />
                 ))}
               </View>
@@ -628,7 +635,34 @@ function MapSectionCard({
   );
 }
 
-function MapTag({
+function MapTag(props: {
+  project: SidebarProjectEntry;
+  isOpen: boolean;
+  isHit: boolean;
+  isDragging: boolean;
+  isBefore: boolean;
+  isMarked: boolean;
+  dots: DotBucket[];
+  tagRefs: MutableRefObject<Map<string, View>>;
+  onPointerDown: (key: string, event: PointerDownEvent) => void;
+}) {
+  return (
+    <ContextMenu enabledOnMobile={false}>
+      <ContextMenuTrigger contextOnly style={styles.tagContextTrigger}>
+        <MapTagBody {...props} />
+      </ContextMenuTrigger>
+      <ContextMenuContent
+        align="start"
+        width={220}
+        testID={`sidebar-project-context-menu-${props.project.viewKey}`}
+      >
+        <ProjectHeaderContextItems menu={props.project} />
+      </ContextMenuContent>
+    </ContextMenu>
+  );
+}
+
+function MapTagBody({
   project,
   isOpen,
   isHit,
@@ -690,11 +724,13 @@ function FlyRow({
   entry,
   hostLabel,
   isActive,
+  projectName,
 }: {
   placement: SidebarProjectEntry["workspaces"][number];
   entry: SidebarWorkspaceEntry | undefined;
   hostLabel: string;
   isActive: boolean;
+  projectName: string;
 }) {
   const handlePress = useCallback(
     () => navigateToWorkspace({ serverId: placement.serverId, workspaceId: placement.workspaceId }),
@@ -708,30 +744,139 @@ function FlyRow({
     name: entry?.name ?? placement.name,
     title: entry?.title ?? null,
   });
+  return (
+    <>
+      {entry ? (
+        <FlyRowWithContextMenu
+          placement={placement}
+          entry={entry}
+          hostLabel={hostLabel}
+          isActive={isActive}
+          projectName={projectName}
+          onPress={handlePress}
+          onRename={rename.begin}
+          titleEditor={rename.titleEditor}
+        />
+      ) : (
+        <Pressable style={[styles.flyRow, isActive && styles.flyRowActive]} onPress={handlePress}>
+          <FlyRowContent
+            entry={undefined}
+            fallbackName={placement.name}
+            workspaceKey={placement.workspaceKey}
+            hostLabel={hostLabel}
+            titleEditor={rename.titleEditor}
+            onRename={rename.begin}
+          />
+        </Pressable>
+      )}
+      {rename.modal}
+    </>
+  );
+}
+
+function FlyRowWithContextMenu({
+  placement,
+  entry,
+  hostLabel,
+  isActive,
+  projectName,
+  onPress,
+  onRename,
+  titleEditor,
+}: {
+  placement: SidebarProjectEntry["workspaces"][number];
+  entry: SidebarWorkspaceEntry;
+  hostLabel: string;
+  isActive: boolean;
+  projectName: string;
+  onPress: () => void;
+  onRename: () => void;
+  titleEditor: ReactNode;
+}) {
+  const [contextMenuOpen, setContextMenuOpen] = useState(false);
+  const canPin = useHostFeature(placement.serverId, "workspacePinning");
+  const onToggleWorkspacePin = useSidebarWorkspacePinController();
+  const actions = useSidebarWorkspaceRowActions({
+    workspace: entry,
+    canPin,
+    onToggleWorkspacePin,
+  });
+  return (
+    <SidebarWorkspaceContextMenu
+      contextMenuOpen={contextMenuOpen}
+      onContextMenuOpenChange={setContextMenuOpen}
+      workspace={entry}
+      leadingProjectName={projectName}
+      hostBadgeLabel={hostLabel}
+      workspaceKey={entry.workspaceKey}
+      onCopyPath={actions.onCopyPath}
+      onCopyBranchName={actions.onCopyBranchName}
+      onRename={onRename}
+      onMarkAsRead={actions.onMarkAsRead}
+      onMarkAsUnread={actions.onMarkAsUnread}
+      onSelectWorkspace={actions.onSelectWorkspace}
+      onArchive={actions.onArchive}
+      archiveLabel={actions.archiveLabel}
+      archiveStatus={actions.archiveStatus}
+      archivePendingLabel={actions.archivePendingLabel}
+      archiveShortcutKeys={actions.archiveShortcutKeys}
+      isPinned={actions.isPinned}
+      onTogglePin={actions.onTogglePin}
+      openInFileManagerPath={entry.workspaceDirectory}
+      disabled={actions.isArchiving}
+      style={[styles.flyRow, isActive && styles.flyRowActive]}
+      highlightStyle={styles.flyRowPressed}
+      onPress={onPress}
+      testID={`sidebar-map-workspace-${entry.workspaceKey}`}
+    >
+      <FlyRowContent
+        entry={entry}
+        fallbackName={placement.name}
+        workspaceKey={placement.workspaceKey}
+        hostLabel={hostLabel}
+        titleEditor={titleEditor}
+        onRename={onRename}
+      />
+    </SidebarWorkspaceContextMenu>
+  );
+}
+
+function FlyRowContent({
+  entry,
+  fallbackName,
+  workspaceKey,
+  hostLabel,
+  titleEditor,
+  onRename,
+}: {
+  entry: SidebarWorkspaceEntry | undefined;
+  fallbackName: string;
+  workspaceKey: string;
+  hostLabel: string;
+  titleEditor: ReactNode;
+  onRename: () => void;
+}) {
   const bucket = entry?.statusBucket;
   const dot = bucket && bucket !== "done" ? dotStyle(bucket as DotBucket) : styles.dotIdle;
   return (
     <>
-      <Pressable style={[styles.flyRow, isActive && styles.flyRowActive]} onPress={handlePress}>
-        <View style={[styles.dot, dot]} />
-        {rename.titleEditor ?? (
-          <Text style={styles.flyName} numberOfLines={1}>
-            {entry?.name ?? placement.name}
-          </Text>
-        )}
-        <Text style={styles.flyHost} numberOfLines={1}>
-          {hostLabel}
+      <View style={[styles.dot, dot]} />
+      {titleEditor ?? (
+        <Text style={styles.flyName} numberOfLines={1}>
+          {entry?.name ?? fallbackName}
         </Text>
-        <Pressable
-          onPress={rename.begin}
-          style={styles.flyRename}
-          accessibilityLabel="Rename workspace"
-          testID={`sidebar-map-rename-${placement.workspaceKey}`}
-        >
-          <ThemedPencil size={12} uniProps={foregroundMutedColorMapping} />
-        </Pressable>
+      )}
+      <Text style={styles.flyHost} numberOfLines={1}>
+        {hostLabel}
+      </Text>
+      <Pressable
+        onPress={onRename}
+        style={styles.flyRename}
+        accessibilityLabel="Rename workspace"
+        testID={`sidebar-map-rename-${workspaceKey}`}
+      >
+        <ThemedPencil size={12} uniProps={foregroundMutedColorMapping} />
       </Pressable>
-      {rename.modal}
     </>
   );
 }
@@ -841,6 +986,8 @@ const styles = StyleSheet.create((theme) => ({
     paddingVertical: 3,
   },
   flyRowActive: { backgroundColor: theme.colors.surfaceSidebarSelected },
+  flyRowPressed: { backgroundColor: theme.colors.surfaceSidebarSelected },
+  tagContextTrigger: { flexDirection: "row" },
   flyName: { flex: 1, color: theme.colors.foreground, fontSize: theme.fontSize.sm },
   flyRename: { paddingHorizontal: 2, paddingVertical: 1 },
   flyHost: { color: theme.colors.foregroundMuted, fontSize: 11 },
