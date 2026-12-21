@@ -149,6 +149,51 @@ describe("buildWorkspaceTabMenuEntries", () => {
     );
   });
 
+  it("offers a notification mute toggle for agent tabs and reflects the current state", () => {
+    const onToggle = vi.fn();
+    const base = {
+      surface: "desktop" as const,
+      tab: createAgentTab(),
+      index: 0,
+      tabCount: 1,
+      menuTestIDBase: "workspace-tab-context-agent_123",
+      onCopyResumeCommand: vi.fn(),
+      onCopyAgentId: vi.fn(),
+      onCopyTerminalId: vi.fn(),
+      onCopyBrowserId: vi.fn(),
+      onReloadAgent: vi.fn(),
+      onToggleAgentNotificationMute: onToggle,
+      onRenameTab: vi.fn(),
+      onCloseTab: vi.fn(),
+      onCloseTabsBefore: vi.fn(),
+      onCloseTabsAfter: vi.fn(),
+      onCloseOtherTabs: vi.fn(),
+    };
+
+    const unmutedEntries = buildWorkspaceTabMenuEntries({
+      ...base,
+      isAgentNotificationMuted: () => false,
+    });
+    const muteEntry = unmutedEntries.find(
+      (entry) => entry.kind === "item" && entry.key === "toggle-agent-notifications-mute",
+    );
+    if (!muteEntry || muteEntry.kind !== "item") {
+      throw new Error("Mute notifications entry missing");
+    }
+    expect(muteEntry.label).toBe("Mute notifications");
+    muteEntry.onSelect();
+    expect(onToggle).toHaveBeenCalledWith("agent-123");
+
+    const mutedEntries = buildWorkspaceTabMenuEntries({
+      ...base,
+      isAgentNotificationMuted: () => true,
+    });
+    const unmuteEntry = mutedEntries.find(
+      (entry) => entry.kind === "item" && entry.key === "toggle-agent-notifications-mute",
+    );
+    expect(unmuteEntry?.kind === "item" ? unmuteEntry.label : null).toBe("Unmute notifications");
+  });
+
   it("invokes onRenameTab when the rename entry is selected for agent tabs", () => {
     const onRenameTab = vi.fn();
     const tab = createAgentTab();

@@ -861,6 +861,8 @@ export const zhCN: TranslationResources = {
         copyTerminalId: "复制终端 ID",
         copyBrowserId: "复制浏览器 ID",
         copyFilePath: "复制文件路径",
+        muteNotifications: "静音通知",
+        unmuteNotifications: "取消静音",
         rename: "重命名",
         closeAbove: "关闭上方标签",
         closeBelow: "关闭下方标签",

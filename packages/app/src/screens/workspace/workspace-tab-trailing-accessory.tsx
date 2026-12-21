@@ -4,6 +4,8 @@ import { Text } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import ArrowLeftToLine from "lucide-react-native/icons/arrow-left-to-line";
 import ArrowRightToLine from "lucide-react-native/icons/arrow-right-to-line";
+import Bell from "lucide-react-native/icons/bell";
+import BellOff from "lucide-react-native/icons/bell-off";
 import Copy from "lucide-react-native/icons/copy";
 import CopyX from "lucide-react-native/icons/copy-x";
 import Ellipsis from "lucide-react-native/icons/ellipsis";
@@ -23,6 +25,8 @@ import type { Theme } from "@/styles/theme";
 
 const ThemedEllipsis = withUnistyles(Ellipsis);
 const ThemedCopy = withUnistyles(Copy);
+const ThemedBell = withUnistyles(Bell);
+const ThemedBellOff = withUnistyles(BellOff);
 const ThemedRotateCw = withUnistyles(RotateCw);
 const ThemedArrowLeftToLine = withUnistyles(ArrowLeftToLine);
 const ThemedArrowRightToLine = withUnistyles(ArrowRightToLine);
@@ -58,6 +62,10 @@ function MobileTabDropdownMenuItem({
         return <ThemedCopyX size={16} uniProps={mutedColorMapping} />;
       case "pencil":
         return <ThemedPencil size={16} uniProps={mutedColorMapping} />;
+      case "bell":
+        return <ThemedBell size={16} uniProps={mutedColorMapping} />;
+      case "bell-off":
+        return <ThemedBellOff size={16} uniProps={mutedColorMapping} />;
       case "x":
         return <ThemedX size={16} uniProps={mutedColorMapping} />;
       default:

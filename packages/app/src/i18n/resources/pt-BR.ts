@@ -866,6 +866,8 @@ export const ptBR: TranslationResources = {
         copyTerminalId: "Copiar ID do terminal",
         copyBrowserId: "Copiar id do navegador",
         copyFilePath: "Copiar caminho do arquivo",
+        muteNotifications: "Silenciar notificações",
+        unmuteNotifications: "Ativar notificações",
         rename: "Renomear",
         closeAbove: "Fechar abas acima",
         closeBelow: "Fechar abas abaixo",

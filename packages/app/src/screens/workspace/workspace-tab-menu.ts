@@ -10,6 +10,8 @@ export interface WorkspaceTabMenuLabels {
   copyAgentId: string;
   copyTerminalId: string;
   copyBrowserId: string;
+  muteNotifications: string;
+  unmuteNotifications: string;
   rename: string;
   closeAbove: string;
   closeBelow: string;
@@ -26,6 +28,8 @@ export const DEFAULT_WORKSPACE_TAB_MENU_LABELS: WorkspaceTabMenuLabels = {
   copyAgentId: i18n.t("workspace.tabs.menu.copyAgentId"),
   copyTerminalId: i18n.t("workspace.tabs.menu.copyTerminalId"),
   copyBrowserId: i18n.t("workspace.tabs.menu.copyBrowserId"),
+  muteNotifications: i18n.t("workspace.tabs.menu.muteNotifications"),
+  unmuteNotifications: i18n.t("workspace.tabs.menu.unmuteNotifications"),
   rename: i18n.t("workspace.tabs.menu.rename"),
   closeAbove: i18n.t("workspace.tabs.menu.closeAbove"),
   closeBelow: i18n.t("workspace.tabs.menu.closeBelow"),
@@ -49,6 +53,8 @@ export type WorkspaceTabMenuEntry =
         | "arrow-right-to-line"
         | "copy-x"
         | "pencil"
+        | "bell"
+        | "bell-off"
         | "x";
       hint?: string;
       tooltip?: string;
@@ -83,6 +89,8 @@ interface BuildWorkspaceTabMenuEntriesInput {
   onCopyTerminalId: (terminalId: string) => Promise<void> | void;
   onCopyBrowserId: (browserId: string) => Promise<void> | void;
   onReloadAgent: (agentId: string) => Promise<void> | void;
+  isAgentNotificationMuted?: (agentId: string) => boolean;
+  onToggleAgentNotificationMute?: (agentId: string) => void;
   onRenameTab: (tab: WorkspaceTabDescriptor) => void;
   onCloseTab: (tabId: string) => Promise<void> | void;
   onCloseTabsBefore: (tabId: string) => Promise<void> | void;
@@ -100,6 +108,8 @@ interface BuildWorkspaceDesktopTabActionsInput {
   onCopyTerminalId: (terminalId: string) => Promise<void> | void;
   onCopyBrowserId: (browserId: string) => Promise<void> | void;
   onReloadAgent: (agentId: string) => Promise<void> | void;
+  isAgentNotificationMuted?: (agentId: string) => boolean;
+  onToggleAgentNotificationMute?: (agentId: string) => void;
   onRenameTab: (tab: WorkspaceTabDescriptor) => void;
   onCloseTab: (tabId: string) => Promise<void> | void;
   onCloseTabsToLeft: (tabId: string) => Promise<void> | void;
@@ -322,6 +332,19 @@ export function buildWorkspaceTabMenuEntries(
         void onReloadAgent(agentId);
       },
     });
+    if (input.onToggleAgentNotificationMute) {
+      const muted = input.isAgentNotificationMuted?.(agentId) ?? false;
+      entries.push({
+        kind: "item",
+        key: "toggle-agent-notifications-mute",
+        label: muted ? labels.unmuteNotifications : labels.muteNotifications,
+        icon: muted ? "bell-off" : "bell",
+        testID: `${menuTestIDBase}-mute-notifications`,
+        onSelect: () => {
+          input.onToggleAgentNotificationMute?.(agentId);
+        },
+      });
+    }
   }
   entries.push({
     kind: "item",
@@ -354,6 +377,8 @@ export function buildWorkspaceDesktopTabActions(
       onCopyTerminalId: input.onCopyTerminalId,
       onCopyBrowserId: input.onCopyBrowserId,
       onReloadAgent: input.onReloadAgent,
+      isAgentNotificationMuted: input.isAgentNotificationMuted,
+      onToggleAgentNotificationMute: input.onToggleAgentNotificationMute,
       onRenameTab: input.onRenameTab,
       onCloseTab: input.onCloseTab,
       onCloseTabsBefore: input.onCloseTabsToLeft,

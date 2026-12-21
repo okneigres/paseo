@@ -12,6 +12,7 @@ import {
 } from "@getpaseo/protocol/notification-preferences";
 import type { QueryClient } from "@tanstack/react-query";
 import { APP_SETTINGS_QUERY_KEY, type AppSettings } from "@/hooks/use-settings/storage";
+import { isAgentNotificationMuted } from "@/stores/agent-notification-mute-store";
 import type { SessionState } from "@/stores/session-store";
 import type { StreamItem } from "@/types/stream";
 
@@ -135,6 +136,11 @@ export function deliverAgentAttentionOsNotification(input: {
   // A subagent's attention is its parent's story. Notifying for it opens a row the user never had
   // on screen — by the time the banner is clicked, the agent it names is archived.
   if (input.session?.agents?.get(input.params.agentId)?.parentAgentId) {
+    return false;
+  }
+
+  // A muted agent still gets its green attention dot; it just does not raise a system alert.
+  if (isAgentNotificationMuted(input.serverId, input.params.agentId)) {
     return false;
   }
 

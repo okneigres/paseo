@@ -862,6 +862,8 @@ export const ko: TranslationResources = {
         copyTerminalId: "터미널 ID 복사",
         copyBrowserId: "브라우저 ID 복사",
         copyFilePath: "파일 경로 복사",
+        muteNotifications: "알림 음소거",
+        unmuteNotifications: "알림 음소거 해제",
         rename: "이름 변경",
         closeAbove: "위쪽 탭 닫기",
         closeBelow: "아래쪽 탭 닫기",

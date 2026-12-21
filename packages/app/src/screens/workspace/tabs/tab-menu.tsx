@@ -4,6 +4,8 @@ import { useTranslation } from "react-i18next";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import ArrowLeftToLine from "lucide-react-native/icons/arrow-left-to-line";
 import ArrowRightToLine from "lucide-react-native/icons/arrow-right-to-line";
+import Bell from "lucide-react-native/icons/bell";
+import BellOff from "lucide-react-native/icons/bell-off";
 import Copy from "lucide-react-native/icons/copy";
 import CopyX from "lucide-react-native/icons/copy-x";
 import Pencil from "lucide-react-native/icons/pencil";
@@ -23,6 +25,10 @@ import {
   type WorkspaceTabMenuLabels,
 } from "@/screens/workspace/workspace-tab-menu";
 import type { WorkspaceTabDescriptor } from "@/screens/workspace/workspace-tabs-types";
+import {
+  agentNotificationMuteKey,
+  useAgentNotificationMuteStore,
+} from "@/stores/agent-notification-mute-store";
 import type { Theme } from "@/styles/theme";
 import { useWorkspaceRef, useWorkspaceScreenModel } from "@/workspace/context";
 import type { WorkspaceRef } from "@/workspace/ref";
@@ -31,6 +37,8 @@ const DROPDOWN_WIDTH = 220;
 
 const ThemedX = withUnistyles(X);
 const ThemedCopy = withUnistyles(Copy);
+const ThemedBell = withUnistyles(Bell);
+const ThemedBellOff = withUnistyles(BellOff);
 const ThemedRotateCw = withUnistyles(RotateCw);
 const ThemedArrowLeftToLine = withUnistyles(ArrowLeftToLine);
 const ThemedArrowRightToLine = withUnistyles(ArrowRightToLine);
@@ -57,12 +65,16 @@ export function TabMenu({
   const { t } = useTranslation();
   const workspace = useWorkspaceRef();
   const { commands, dialogs } = useWorkspaceScreenModel();
+  const mutedAgentKeys = useAgentNotificationMuteStore((state) => state.mutedAgentKeys);
+  const toggleNotificationMute = useAgentNotificationMuteStore((state) => state.toggleMuted);
   const labels = useMemo<WorkspaceTabMenuLabels>(
     () => ({
       copyResumeCommand: t("workspace.tabs.menu.copyResumeCommand"),
       copyAgentId: t("workspace.tabs.menu.copyAgentId"),
       copyTerminalId: t("workspace.tabs.menu.copyTerminalId"),
       copyBrowserId: t("workspace.tabs.menu.copyBrowserId"),
+      muteNotifications: t("workspace.tabs.menu.muteNotifications"),
+      unmuteNotifications: t("workspace.tabs.menu.unmuteNotifications"),
       rename: t("workspace.tabs.menu.rename"),
       closeAbove: t("workspace.tabs.menu.closeAbove"),
       closeBelow: t("workspace.tabs.menu.closeBelow"),
@@ -93,6 +105,10 @@ export function TabMenu({
         onCopyTerminalId: commands.copy.terminalId,
         onCopyBrowserId: commands.copy.browserId,
         onReloadAgent,
+        isAgentNotificationMuted: (agentId) =>
+          mutedAgentKeys.includes(agentNotificationMuteKey(workspace.serverId, agentId)),
+        onToggleAgentNotificationMute: (agentId) =>
+          toggleNotificationMute(workspace.serverId, agentId),
         onRenameTab: handleRename,
         onCloseTab: commands.tabs.close,
         onCloseTabsToLeft: (tabId) => commands.tabs.closeToLeft(tabId, paneId),
@@ -100,7 +116,19 @@ export function TabMenu({
         onCloseOtherTabs: (tabId) => commands.tabs.closeOthers(tabId, paneId),
         labels,
       }),
-    [commands, handleRename, index, labels, onReloadAgent, paneId, tab, tabCount],
+    [
+      commands,
+      handleRename,
+      index,
+      labels,
+      mutedAgentKeys,
+      onReloadAgent,
+      paneId,
+      tab,
+      tabCount,
+      toggleNotificationMute,
+      workspace.serverId,
+    ],
   );
   const content = { workspace, tab, testId: contextMenuTestId, entries: menuEntries };
 
@@ -172,6 +200,10 @@ function TabContextMenuItem({
         return <ThemedCopyX size={16} uniProps={mutedColorMapping} />;
       case "pencil":
         return <ThemedPencil size={16} uniProps={mutedColorMapping} />;
+      case "bell":
+        return <ThemedBell size={16} uniProps={mutedColorMapping} />;
+      case "bell-off":
+        return <ThemedBellOff size={16} uniProps={mutedColorMapping} />;
       case "x":
         return <ThemedX size={16} uniProps={mutedColorMapping} />;
       default:

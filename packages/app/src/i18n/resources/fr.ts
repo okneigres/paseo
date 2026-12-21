@@ -868,6 +868,8 @@ export const fr: TranslationResources = {
         copyTerminalId: "Copier l’ID du terminal",
         copyBrowserId: "Copier l'id du navigateur",
         copyFilePath: "Copier le chemin du fichier",
+        muteNotifications: "Couper les notifications",
+        unmuteNotifications: "Réactiver les notifications",
         rename: "Renommer",
         closeAbove: "Fermer les onglets au-dessus",
         closeBelow: "Fermer les onglets en dessous",

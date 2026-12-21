@@ -871,6 +871,8 @@ export const ru: TranslationResources = {
         copyTerminalId: "Скопировать идентификатор терминала",
         copyBrowserId: "Скопировать идентификатор браузера",
         copyFilePath: "Скопировать путь к файлу",
+        muteNotifications: "Отключить уведомления",
+        unmuteNotifications: "Включить уведомления",
         rename: "Переименовать",
         closeAbove: "Закрыть вкладки выше",
         closeBelow: "Закрыть вкладки ниже",

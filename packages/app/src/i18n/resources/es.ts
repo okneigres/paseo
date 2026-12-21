@@ -867,6 +867,8 @@ export const es: TranslationResources = {
         copyTerminalId: "Copiar ID del terminal",
         copyBrowserId: "Copiar id del navegador",
         copyFilePath: "Copy file path",
+        muteNotifications: "Silenciar notificaciones",
+        unmuteNotifications: "Activar notificaciones",
         rename: "Rebautizar",
         closeAbove: "Cerrar pestañas arriba",
         closeBelow: "Cerrar pestañas a continuación",

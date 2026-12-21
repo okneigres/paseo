@@ -860,6 +860,8 @@ export const en = {
         copyTerminalId: "Copy terminal id",
         copyBrowserId: "Copy browser id",
         copyFilePath: "Copy file path",
+        muteNotifications: "Mute notifications",
+        unmuteNotifications: "Unmute notifications",
         rename: "Rename",
         closeAbove: "Close tabs above",
         closeBelow: "Close tabs below",

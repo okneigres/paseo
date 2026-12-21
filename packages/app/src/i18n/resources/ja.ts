@@ -867,6 +867,8 @@ export const ja: TranslationResources = {
         copyTerminalId: "ターミナルIDをコピー",
         copyBrowserId: "ブラウザIDをコピー",
         copyFilePath: "ファイルパスをコピー",
+        muteNotifications: "通知をミュート",
+        unmuteNotifications: "通知のミュートを解除",
         rename: "名前を変更",
         closeAbove: "上のタブを閉じる",
         closeBelow: "下のタブを閉じる",

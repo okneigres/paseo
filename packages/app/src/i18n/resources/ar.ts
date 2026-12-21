@@ -869,6 +869,8 @@ export const ar: TranslationResources = {
         copyTerminalId: "نسخ معرف المحطة",
         copyBrowserId: "نسخ معرّف المتصفح",
         copyFilePath: "Copy file path",
+        muteNotifications: "كتم الإشعارات",
+        unmuteNotifications: "إلغاء كتم الإشعارات",
         rename: "إعادة تسمية",
         closeAbove: "إغلاق علامات التبويب أعلاه",
         closeBelow: "إغلاق علامات التبويب أدناه",

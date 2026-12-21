@@ -6,6 +6,10 @@ import {
 import { describe, expect, it } from "vitest";
 import { APP_SETTINGS_QUERY_KEY, DEFAULT_CLIENT_SETTINGS } from "@/hooks/use-settings/storage";
 import {
+  agentNotificationMuteKey,
+  useAgentNotificationMuteStore,
+} from "@/stores/agent-notification-mute-store";
+import {
   deliverAgentAttentionOsNotification,
   deliverPluginOsNotification,
   deliverTerminalAttentionOsNotification,
@@ -65,6 +69,51 @@ describe("session OS notification filtering", () => {
       notifications: custom,
     });
     expect(getCurrentNotificationPreferences(populatedClient)).toEqual(custom);
+  });
+
+  it("does not raise an OS notification for a muted agent", () => {
+    const recorder = createNotificationRecorder();
+    const attentionNotified = new Map<string, number>();
+    const preferences = DEFAULT_NOTIFICATION_PREFERENCES;
+    useAgentNotificationMuteStore.setState({
+      mutedAgentKeys: [
+        agentNotificationMuteKey("srv-1", "agent-finished-9"),
+        agentNotificationMuteKey("srv-1", "agent-error-9"),
+        agentNotificationMuteKey("srv-1", "agent-permission-9"),
+      ],
+    });
+
+    try {
+      for (const reason of ["finished", "error", "permission"] as const) {
+        const params = makeAgentAttentionParams(reason, 9);
+        expect(
+          deliverAgentAttentionOsNotification({
+            serverId: "srv-1",
+            params,
+            isActivelyVisible: false,
+            session: undefined,
+            attentionNotified,
+            preferences,
+            sendNotification: recorder.sendNotification,
+          }),
+        ).toBe(false);
+      }
+      expect(recorder.sent).toEqual([]);
+      expect(
+        deliverAgentAttentionOsNotification({
+          serverId: "srv-1",
+          params: makeAgentAttentionParams("finished", 10),
+          isActivelyVisible: false,
+          session: undefined,
+          attentionNotified,
+          preferences,
+          sendNotification: recorder.sendNotification,
+        }),
+      ).toBe(true);
+      expect(recorder.sent).toHaveLength(1);
+    } finally {
+      useAgentNotificationMuteStore.setState({ mutedAgentKeys: [] });
+    }
   });
 
   it("with default preferences, notifies on permission, error, agent finished, and terminalNeedsInput, and skips terminalFinished", () => {

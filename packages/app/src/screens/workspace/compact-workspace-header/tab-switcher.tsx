@@ -26,6 +26,10 @@ import {
   type WorkspaceTabMenuEntry,
   type WorkspaceTabMenuLabels,
 } from "@/screens/workspace/workspace-tab-menu";
+import {
+  agentNotificationMuteKey,
+  useAgentNotificationMuteStore,
+} from "@/stores/agent-notification-mute-store";
 import type { WorkspaceTabDescriptor } from "@/screens/workspace/workspace-tabs-types";
 
 // The trigger draws at 32pt beside its island neighbours, so only vertical slop is free.
@@ -238,12 +242,16 @@ function MobileWorkspaceTabOption({
   onDismissSwitcher: () => void;
 }) {
   const { t } = useTranslation();
+  const mutedAgentKeys = useAgentNotificationMuteStore((state) => state.mutedAgentKeys);
+  const toggleNotificationMute = useAgentNotificationMuteStore((state) => state.toggleMuted);
   const tabMenuLabels = useMemo<WorkspaceTabMenuLabels>(
     () => ({
       copyResumeCommand: t("workspace.tabs.menu.copyResumeCommand"),
       copyAgentId: t("workspace.tabs.menu.copyAgentId"),
       copyTerminalId: t("workspace.tabs.menu.copyTerminalId"),
       copyBrowserId: t("workspace.tabs.menu.copyBrowserId"),
+      muteNotifications: t("workspace.tabs.menu.muteNotifications"),
+      unmuteNotifications: t("workspace.tabs.menu.unmuteNotifications"),
       rename: t("workspace.tabs.menu.rename"),
       closeAbove: t("workspace.tabs.menu.closeAbove"),
       closeBelow: t("workspace.tabs.menu.closeBelow"),
@@ -268,6 +276,9 @@ function MobileWorkspaceTabOption({
     onCopyTerminalId,
     onCopyBrowserId,
     onReloadAgent,
+    isAgentNotificationMuted: (agentId) =>
+      mutedAgentKeys.includes(agentNotificationMuteKey(workspace.serverId, agentId)),
+    onToggleAgentNotificationMute: (agentId) => toggleNotificationMute(workspace.serverId, agentId),
     onRenameTab,
     onCloseTab,
     onCloseTabsBefore: onCloseTabsAbove,
