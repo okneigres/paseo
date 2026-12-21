@@ -845,6 +845,7 @@ export const ptBR: TranslationResources = {
       loading: "Carregando...",
       modified: "Alterações não salvas",
       loadingAgentTitle: "Carregando título do agente",
+      mutedNotifications: "Notificações silenciadas",
       fallback: {
         newAgent: "Novo agente",
         setup: "Configuração",

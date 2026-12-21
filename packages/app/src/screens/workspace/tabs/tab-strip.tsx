@@ -17,6 +17,7 @@ import {
   type LayoutChangeEvent,
   type PointerEvent as RNPointerEvent,
 } from "react-native";
+import BellOff from "lucide-react-native/icons/bell-off";
 import Columns2 from "lucide-react-native/icons/columns-2";
 import Rows2 from "lucide-react-native/icons/rows-2";
 import Ellipsis from "lucide-react-native/icons/ellipsis";
@@ -95,6 +96,7 @@ const TAB_ICON_WIDTH = 14;
 const TAB_CONTENT_GAP = 4;
 const TAB_DROP_INDICATOR_WIDTH = 4;
 const TAB_MODIFIED_DOT_SIZE = 8;
+const TAB_MUTED_ICON_SIZE = 12;
 // The tab rail only renders in the wide layout, so the device alone picks its glyph size.
 const TAB_RAIL_GLYPH_SIZE = paneContentToolbarIconSize(false);
 const TAB_MIN_WIDTH = 64;
@@ -102,6 +104,7 @@ const TAB_MAX_WIDTH = 160;
 const TAB_CLOSE_BUTTON_RESERVED_WIDTH = 0;
 const TAB_LABEL_LAYOUT_ALLOWANCE = 4;
 
+const ThemedBellOff = withUnistyles(BellOff);
 const ThemedLoadingSpinner = withUnistyles(LoadingSpinner);
 const ThemedX = withUnistyles(X);
 const ThemedPlus = withUnistyles(Plus);
@@ -329,6 +332,7 @@ interface WorkspaceTabLabel {
   key: string;
   label: string;
   modified: boolean;
+  muted: boolean;
 }
 
 interface WorkspaceTabTrackSnapshot {
@@ -347,15 +351,18 @@ function completeWorkspaceTabLabelWidths(
   measurements: Map<string, TabLabelMeasurement>,
 ): number[] | null {
   const widths: number[] = [];
-  for (const { key, label, modified } of labels) {
+  for (const { key, label, modified, muted } of labels) {
     const measurement = measurements.get(key);
     if (!measurement || measurement.label !== label || measurement.width <= 0) {
       return null;
     }
-    // The modified dot sits in the content row, so a modified tab needs that much more width
-    // before its label starts truncating.
+    // The modified dot and the muted bell sit in the content row, so those tabs need more
+    // width before their label starts truncating.
     const modifiedAllowance = modified ? TAB_CONTENT_GAP + TAB_MODIFIED_DOT_SIZE : 0;
-    widths.push(measurement.width + TAB_LABEL_LAYOUT_ALLOWANCE + modifiedAllowance);
+    const mutedAllowance = muted ? TAB_CONTENT_GAP + TAB_MUTED_ICON_SIZE : 0;
+    widths.push(
+      measurement.width + TAB_LABEL_LAYOUT_ALLOWANCE + modifiedAllowance + mutedAllowance,
+    );
   }
   return widths;
 }
@@ -482,6 +489,7 @@ function TabHandleContent({
   tabLabelSkeletonStyle,
   tabLabelStyle,
   modifiedTestId,
+  mutedTestId,
 }: {
   presentation: WorkspaceTabPresentation;
   isHighlighted: boolean;
@@ -490,6 +498,7 @@ function TabHandleContent({
   tabLabelSkeletonStyle: React.ComponentProps<typeof View>["style"];
   tabLabelStyle: React.ComponentProps<typeof Text>["style"];
   modifiedTestId: string;
+  mutedTestId: string;
 }) {
   const { t } = useTranslation();
   const tabHandleDataSet = useMemo(
@@ -509,6 +518,15 @@ function TabHandleContent({
         <Text style={tabLabelStyle} selectable={false} numberOfLines={1} ellipsizeMode="tail">
           {presentation.label}
         </Text>
+      ) : null}
+      {presentation.notificationMuted ? (
+        <View
+          style={styles.tabMutedIcon}
+          accessibilityLabel={t("workspace.tabs.mutedNotifications")}
+          testID={mutedTestId}
+        >
+          <ThemedBellOff size={TAB_MUTED_ICON_SIZE} uniProps={mutedColorMapping} />
+        </View>
       ) : null}
       {/* The dot is a laid-out sibling of the label, not an overlay, so a truncated label ends
           before it instead of running underneath it. */}
@@ -693,6 +711,7 @@ function TabChip({
                 tabLabelSkeletonStyle={tabLabelSkeletonStyle}
                 tabLabelStyle={tabLabelStyle}
                 modifiedTestId={`workspace-tab-modified-${testIdentity}`}
+                mutedTestId={`workspace-tab-muted-${testIdentity}`}
               />
             </ContextMenuTrigger>
           </TooltipTrigger>
@@ -937,7 +956,12 @@ export function TabStrip({
           tab.presentation.titleState === "loading"
             ? getFallbackTabLabel(tab.tab, fallbackTabLabels)
             : tab.presentation.label;
-        return { key: tab.tab.key, label, modified: tab.presentation.modified };
+        return {
+          key: tab.tab.key,
+          label,
+          modified: tab.presentation.modified,
+          muted: tab.presentation.notificationMuted,
+        };
       }),
     [fallbackTabLabels, tabs],
   );
@@ -1417,6 +1441,13 @@ const styles = StyleSheet.create((theme) => ({
     flexShrink: 0,
     borderRadius: theme.borderRadius.full,
     backgroundColor: theme.colors.foregroundMuted,
+  },
+  tabMutedIcon: {
+    width: TAB_MUTED_ICON_SIZE,
+    height: TAB_MUTED_ICON_SIZE,
+    flexShrink: 0,
+    alignItems: "center",
+    justifyContent: "center",
   },
   newTabTooltipText: {
     color: theme.colors.foreground,

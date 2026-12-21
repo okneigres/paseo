@@ -848,6 +848,7 @@ export const ar: TranslationResources = {
       loading: "تحميل...",
       modified: "تغييرات غير محفوظة",
       loadingAgentTitle: "جارٍ تحميل عنوان الوكيل",
+      mutedNotifications: "الإشعارات مكتومة",
       fallback: {
         newAgent: "وكيل جديد",
         setup: "يثبت",

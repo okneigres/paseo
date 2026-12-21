@@ -841,6 +841,7 @@ export const ko: TranslationResources = {
       loading: "불러오는 중...",
       modified: "저장되지 않은 변경사항",
       loadingAgentTitle: "에이전트 제목 불러오는 중",
+      mutedNotifications: "알림 음소거됨",
       fallback: {
         newAgent: "새 에이전트",
         setup: "설정",

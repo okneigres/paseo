@@ -2,6 +2,7 @@ import type { Theme } from "@/styles/theme";
 import { StatusIcon } from "@/components/status-icon";
 import { useCallback, useMemo, type ReactElement, type ReactNode } from "react";
 import { Pressable, Text, View, type PressableStateCallbackType } from "react-native";
+import BellOff from "lucide-react-native/icons/bell-off";
 import Check from "lucide-react-native/icons/check";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { useTranslation } from "react-i18next";
@@ -13,6 +14,10 @@ import type { SurfaceBackdrop } from "@/styles/surface-backdrop";
 import { buildDraftStoreKey } from "@/stores/draft-keys";
 import { hasUnsavedDraft, useDraftStore } from "@/stores/draft-store";
 import { usePanelInstanceAttributes } from "@/panels/panel-instance-attributes";
+import {
+  agentNotificationMuteKey,
+  useAgentNotificationMuteStore,
+} from "@/stores/agent-notification-mute-store";
 import type { WorkspaceRef } from "@/workspace/ref";
 
 export interface WorkspaceTabPresentation {
@@ -26,6 +31,8 @@ export interface WorkspaceTabPresentation {
   titleState: "ready" | "loading";
   icon: React.ComponentType<PanelIconProps>;
   statusBucket: SidebarStateBucket | null;
+  /** The agent's OS notifications are muted; its tab shows a crossed-out bell. */
+  notificationMuted: boolean;
 }
 
 interface WorkspaceTabPresentationResolverProps {
@@ -71,6 +78,11 @@ function WorkspaceTabPresentationResolverInner({
     tabId: tab.tabId,
   });
   const attributes = usePanelInstanceAttributes({ workspace, tabId: tab.tabId });
+  const notificationMuted = useAgentNotificationMuteStore((state) =>
+    tab.target.kind === "agent"
+      ? state.mutedAgentKeys.includes(agentNotificationMuteKey(serverId, tab.target.agentId))
+      : false,
+  );
 
   const draftKey =
     tab.target.kind === "draft"
@@ -95,12 +107,14 @@ function WorkspaceTabPresentationResolverInner({
       titleState: descriptor.titleState,
       icon: descriptor.icon,
       statusBucket: descriptor.statusBucket,
+      notificationMuted,
     }),
     [
       descriptor.icon,
       label,
       tooltip,
       descriptor.statusBucket,
+      notificationMuted,
       descriptor.subtitle,
       descriptor.titleState,
       tab.key,
@@ -128,6 +142,7 @@ interface WorkspaceTabIconProps {
   backdrop: SurfaceBackdrop;
 }
 
+const ThemedBellOffIcon = withUnistyles(BellOff);
 const ThemedCheckIcon = withUnistyles(Check);
 const mutedColorMapping = (theme: Theme) => ({ color: theme.colors.foregroundMuted });
 export function WorkspaceTabIcon({
@@ -204,6 +219,14 @@ export function WorkspaceTabOptionRow({
                     ? t("workspace.tabs.loading")
                     : presentation.label}
                 </Text>
+                {presentation.notificationMuted ? (
+                  <ThemedBellOffIcon
+                    size={12}
+                    uniProps={mutedColorMapping}
+                    accessibilityLabel={t("workspace.tabs.mutedNotifications")}
+                    testID="workspace-tab-option-muted"
+                  />
+                ) : null}
               </View>
             </>
           );
@@ -262,8 +285,13 @@ const styles = StyleSheet.create((theme) => ({
   optionContent: {
     flex: 1,
     flexShrink: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.spacing[1],
   },
   optionLabel: {
+    flexShrink: 1,
+    minWidth: 0,
     fontSize: theme.fontSize.base,
     color: theme.colors.foreground,
   },

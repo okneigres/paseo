@@ -840,6 +840,7 @@ export const zhCN: TranslationResources = {
       loading: "正在加载...",
       modified: "未保存的更改",
       loadingAgentTitle: "正在加载智能体标题",
+      mutedNotifications: "通知已静音",
       fallback: {
         newAgent: "新建智能体",
         setup: "初始化",

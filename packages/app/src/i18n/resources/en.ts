@@ -839,6 +839,7 @@ export const en = {
       loading: "Loading...",
       modified: "Unsaved changes",
       loadingAgentTitle: "Loading agent title",
+      mutedNotifications: "Notifications muted",
       fallback: {
         newAgent: "New agent",
         setup: "Setup",

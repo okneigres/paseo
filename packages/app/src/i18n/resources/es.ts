@@ -846,6 +846,7 @@ export const es: TranslationResources = {
       loading: "Cargando...",
       modified: "Cambios sin guardar",
       loadingAgentTitle: "Título del agente de carga",
+      mutedNotifications: "Notificaciones silenciadas",
       fallback: {
         newAgent: "Nuevo agente",
         setup: "Configuración",

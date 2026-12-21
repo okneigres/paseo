@@ -846,6 +846,7 @@ export const ja: TranslationResources = {
       loading: "読み込み中...",
       modified: "未保存の変更",
       loadingAgentTitle: "エージェントタイトルを読み込み中",
+      mutedNotifications: "通知はミュート中",
       fallback: {
         newAgent: "新しいエージェント",
         setup: "セットアップ",

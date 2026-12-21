@@ -25,7 +25,7 @@ function EmptyIcon() {
   return null;
 }
 
-function item(id: string, activeId: string): TabStripItem {
+function item(id: string, activeId: string, options: { muted?: boolean } = {}): TabStripItem {
   return {
     tab: { key: id, tabId: id, kind: "new_tab", target: { kind: "new_tab" } },
     presentation: {
@@ -39,6 +39,7 @@ function item(id: string, activeId: string): TabStripItem {
       titleState: "ready",
       icon: EmptyIcon,
       statusBucket: null,
+      notificationMuted: options.muted ?? false,
     },
     name: `Tab ${id}`,
     isActive: id === activeId,
@@ -112,6 +113,15 @@ describe("TabStrip", () => {
     await closeButton("a").click();
     expect(onClose.mock.calls).toEqual([["a"]]);
     expect(onSelect.mock.calls).toEqual([["b"]]);
+  });
+
+  it("shows a crossed-out bell on a muted tab", async () => {
+    await renderStrip(["a", "b"], {
+      tabs: [item("a", "a", { muted: true }), item("b", "a")],
+    });
+
+    await expect.element(page.getByTestId("workspace-tab-muted-a")).toBeVisible();
+    await expect.element(page.getByTestId("workspace-tab-muted-b")).not.toBeInTheDocument();
   });
 
   it("shows the close control of the hovered tab, including while the pointer is on it", async () => {

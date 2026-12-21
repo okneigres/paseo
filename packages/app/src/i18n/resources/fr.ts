@@ -847,6 +847,7 @@ export const fr: TranslationResources = {
       loading: "Chargement…",
       modified: "Modifications non enregistrées",
       loadingAgentTitle: "Chargement du titre de l’agent…",
+      mutedNotifications: "Notifications coupées",
       fallback: {
         newAgent: "Nouvel agent",
         setup: "Configuration",

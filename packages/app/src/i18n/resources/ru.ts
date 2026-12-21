@@ -850,6 +850,7 @@ export const ru: TranslationResources = {
       loading: "Загрузка...",
       modified: "Несохранённые изменения",
       loadingAgentTitle: "Загрузка названия агента",
+      mutedNotifications: "Уведомления отключены",
       fallback: {
         newAgent: "Новый агент",
         setup: "Настройка",
