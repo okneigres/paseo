@@ -42,6 +42,7 @@ import { useSidebarWorkspaceRowActions } from "@/components/sidebar/use-sidebar-
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { useSidebarWorkspacePinController } from "@/hooks/use-sidebar-workspace-pin";
 import { useHostFeature } from "@/runtime/host-features";
+import { StatusRing } from "@/components/status-ring";
 
 /**
  * The 2D view of the sidebar: every separator is a section, projects sit inside it as a tag cloud,
@@ -713,7 +714,7 @@ function MapTagBody({
       </Text>
       {isMarked ? <View style={[styles.dot, styles.dotMarked]} /> : null}
       {dots.map((bucket) => (
-        <View key={bucket} style={[styles.dot, dotStyle(bucket)]} />
+        <MapStatusDot key={bucket} bucket={bucket} />
       ))}
     </View>
   );
@@ -860,7 +861,7 @@ function FlyRowContent({
   const dot = bucket && bucket !== "done" ? dotStyle(bucket as DotBucket) : styles.dotIdle;
   return (
     <>
-      <View style={[styles.dot, dot]} />
+      {bucket === "running" ? <StatusRing /> : <View style={[styles.dot, dot]} />}
       {titleEditor ?? (
         <Text style={styles.flyName} numberOfLines={1}>
           {entry?.name ?? fallbackName}
@@ -897,6 +898,17 @@ function dotStyle(bucket: DotBucket) {
     case "attention":
       return styles.dotAttention;
   }
+}
+
+/**
+ * A project's status dot in the 2D map. A running workspace gets the same spinning ring the
+ * sidebar rows and project badges use; the other buckets stay flat dots.
+ */
+function MapStatusDot({ bucket }: { bucket: DotBucket }) {
+  if (bucket === "running") {
+    return <StatusRing />;
+  }
+  return <View style={[styles.dot, dotStyle(bucket)]} />;
 }
 
 const styles = StyleSheet.create((theme) => ({
