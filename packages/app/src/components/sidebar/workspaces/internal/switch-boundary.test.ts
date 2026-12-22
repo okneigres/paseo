@@ -13,6 +13,7 @@ const RENDERER_FILES = [
 
 function walkSourceFiles(dir: string, out: string[] = []): string[] {
   for (const entry of readdirSync(dir)) {
+    if (entry === "node_modules") continue;
     const full = join(dir, entry);
     const stat = statSync(full);
     if (stat.isDirectory()) {

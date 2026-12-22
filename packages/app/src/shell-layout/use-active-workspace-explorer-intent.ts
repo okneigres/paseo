@@ -3,8 +3,8 @@ import {
   DEFAULT_EXPLORER_SIDEBAR_WIDTH,
   MIN_EXPLORER_SIDEBAR_WIDTH,
 } from "@/components/explorer-sidebar-layout";
+import { useRouteLocationSelector } from "@/navigation/route-location";
 import { useExplorerActivePanelMinWidth } from "@/screens/workspace/explorer-sidebar/active-panel-min-width";
-import { useActiveWorkspaceRef } from "@/stores/navigation-active-workspace-store";
 import {
   collectAllTabs,
   findPaneById,
@@ -31,7 +31,9 @@ export interface ActiveWorkspaceExplorerIntent {
 export function useActiveWorkspaceExplorerIntent(input: {
   enabled: boolean;
 }): ActiveWorkspaceExplorerIntent {
-  const activeWorkspace = useActiveWorkspaceRef();
+  const activeWorkspace = useRouteLocationSelector((location) =>
+    input.enabled ? location.activeWorkspaceRef : null,
+  );
   const activeWorkspaceKey = activeWorkspace?.key ?? null;
   const open = useWorkspaceLayoutStore((state) =>
     input.enabled && activeWorkspaceKey
