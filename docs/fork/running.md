@@ -13,3 +13,4 @@ Paseo itself.
 - A daemon restart ends every agent process, including the agent that asked for it. An agent that
   restarts the daemon first schedules a one-off heartbeat to wake itself up and check the result.
 - The desktop app must come back on port 8082: its settings are stored per web origin.
+- Always launch the desktop with `CI=1`; `scripts/fork/desktop.sh` exports it.

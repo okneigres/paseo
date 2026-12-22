@@ -9,6 +9,8 @@ cd "$ROOT"
 
 # The app keeps its settings per web origin, so it has to come back on the same Metro port.
 export EXPO_PORT=8082
+# Always non-interactive: Expo/Metro and the dev runner behave predictably under CI.
+export CI=1
 for _ in $(seq 1 20); do
   lsof -nP -iTCP:"$EXPO_PORT" -sTCP:LISTEN >/dev/null 2>&1 || break
   sleep 1
