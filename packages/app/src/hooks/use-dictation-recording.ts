@@ -1,5 +1,5 @@
 import { Buffer } from "buffer";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { AudioCaptureStartError, type AudioCaptureStartFailure } from "@/audio";
 import { useDictationAudioSource } from "@/hooks/use-dictation-audio-source";
@@ -15,6 +15,8 @@ export interface DictationRecording {
 }
 
 export interface UseDictationRecordingOptions {
+  /** What is being dictated to. Changing it abandons the recording in flight. */
+  targetKey?: string;
   onError?: (error: Error) => void;
 }
 
@@ -57,16 +59,17 @@ function decodePcm16Segment(base64: string): Int16Array {
 export function useDictationRecording(
   options: UseDictationRecordingOptions = {},
 ): UseDictationRecordingResult {
+  const { targetKey, onError } = options;
   const [isRecording, setIsRecording] = useState(false);
   const [duration, setDuration] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [startError, setStartError] = useState<AudioCaptureStartFailure | null>(null);
   const [status, setStatus] = useState<DictationRecordingStatus>("idle");
 
-  const onErrorRef = useRef(options.onError);
+  const onErrorRef = useRef(onError);
   useEffect(() => {
-    onErrorRef.current = options.onError;
-  }, [options.onError]);
+    onErrorRef.current = onError;
+  }, [onError]);
 
   const isRecordingRef = useRef(isRecording);
   useEffect(() => {
@@ -77,6 +80,8 @@ export function useDictationRecording(
   const segmentsRef = useRef<Int16Array[]>([]);
   const durationIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const actionGateRef = useRef(false);
+  // A stop, cancel or target change invalidates an in-flight start or confirm.
+  const generationRef = useRef(0);
 
   const stopDurationTracking = useCallback(() => {
     if (durationIntervalRef.current) {
@@ -142,6 +147,8 @@ export function useDictationRecording(
       return;
     }
     actionGateRef.current = true;
+    const generation = generationRef.current + 1;
+    generationRef.current = generation;
     clearSegments();
     setError(null);
     setStartError(null);
@@ -150,11 +157,18 @@ export function useDictationRecording(
 
     try {
       await audio.start();
+      if (generationRef.current !== generation) {
+        await audio.stop().catch(() => undefined);
+        return;
+      }
       isRecordingRef.current = true;
       setIsRecording(true);
       startDurationTracking();
     } catch (err) {
       await audio.stop().catch(() => undefined);
+      if (generationRef.current !== generation) {
+        return;
+      }
       stopRecording();
       setStatus("idle");
       setStartError(err instanceof AudioCaptureStartError ? err.reason : "startFailed");
@@ -172,6 +186,7 @@ export function useDictationRecording(
   }, []);
 
   const cancel = useCallback(async () => {
+    generationRef.current += 1;
     clearSegments();
     stopRecording();
     setDuration(0);
@@ -188,16 +203,22 @@ export function useDictationRecording(
   }, [audio, clearSegments, stopRecording]);
 
   const confirm = useCallback(async (): Promise<DictationRecording | null> => {
+    const generation = generationRef.current;
     stopDurationTracking();
     try {
       // `stop()` flushes the trailing PCM segment, so read the buffer afterwards.
       await audio.stop();
     } catch (err) {
-      finishFailedRecording(err, "Failed to stop recording");
+      if (generationRef.current === generation) {
+        finishFailedRecording(err, "Failed to stop recording");
+      }
       return null;
     } finally {
       isRecordingRef.current = false;
       setIsRecording(false);
+    }
+    if (generationRef.current !== generation) {
+      return null;
     }
 
     const segments = segmentsRef.current;
@@ -224,6 +245,16 @@ export function useDictationRecording(
       durationMs: Math.round((samples.length / DICTATION_SAMPLE_RATE) * 1000),
     };
   }, [audio, clearSegments, finishFailedRecording, stopDurationTracking]);
+
+  // A recording belongs to the conversation it was started in, so a target change drops it.
+  const previousTargetKeyRef = useRef(targetKey);
+  useLayoutEffect(() => {
+    if (previousTargetKeyRef.current === targetKey) {
+      return;
+    }
+    previousTargetKeyRef.current = targetKey;
+    void cancel();
+  }, [cancel, targetKey]);
 
   return {
     isRecording,

@@ -1,4 +1,4 @@
-import React, { act, createRef, Profiler, type ReactNode } from "react";
+import React, { act, createRef, Profiler, useLayoutEffect, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Platform, View } from "react-native";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -24,6 +24,7 @@ const VIEWPORT_WIDTH = 390;
 const VIEWPORT_HEIGHT = 400;
 const FILL = { flex: 1 };
 const ROW_STYLE = { height: ROW_HEIGHT };
+const LIVE_FOOTER_STYLE = { height: 24 };
 
 const INTENT: ShellIntent = {
   chromeEnabled: true,
@@ -310,6 +311,55 @@ describe("NativeStreamViewport", () => {
     expect(afterPaint.scheduledCount()).toBe(0);
   });
 
+  function renderShortHistoryViewport(options: {
+    strategy: ReturnType<typeof createNativeStreamStrategy>;
+    viewportRef: React.RefObject<StreamViewportHandle | null>;
+    agentId: string;
+    rows: StreamItem[];
+    isInitialHistoryLoading?: boolean;
+    revealInitialHistory: boolean;
+    suppressInitialHide: boolean;
+    probe?: ReactNode;
+    liveAuxiliary?: ReactNode;
+    bottomOverlayInset?: number;
+  }) {
+    return (
+      <Shell>
+        <View style={FILL}>
+          {options.strategy.render({
+            agentId: options.agentId,
+            ...mountedHistory(options.rows),
+            renderers: {
+              renderHistoryVirtualizedRow: () => null,
+              renderHistoryMountedRow: renderShortRow,
+              renderLiveHeadRow: renderShortRow,
+              renderLiveAuxiliary: () => options.liveAuxiliary ?? null,
+            },
+            bottomOverlayInset: options.bottomOverlayInset,
+            listEmptyComponent: null,
+            viewportRef: options.viewportRef,
+            routeBottomAnchorRequest: null,
+            isAuthoritativeHistoryReady: !options.isInitialHistoryLoading,
+            isInitialHistoryLoading: options.isInitialHistoryLoading,
+            revealInitialHistory: options.revealInitialHistory,
+            suppressInitialHide: options.suppressInitialHide,
+            onNearBottomChange: () => {},
+            onNearHistoryStart: loadNoHistory,
+            isLoadingOlderHistory: false,
+            hasOlderHistory: false,
+            olderHistoryProgressKey: null,
+            scrollEnabled: true,
+            listStyle: FILL,
+            baseListContentContainerStyle: undefined,
+            forwardListContentContainerStyle: undefined,
+            contentMaxWidth: undefined,
+          })}
+        </View>
+        {options.probe}
+      </Shell>
+    );
+  }
+
   it.each([
     { suppressInitialHide: false, opacityAtFirstRow: 0 },
     { suppressInitialHide: true, opacityAtFirstRow: 1 },
@@ -329,36 +379,14 @@ describe("NativeStreamViewport", () => {
 
       await act(async () => {
         root.render(
-          <Shell>
-            <View style={FILL}>
-              {strategy.render({
-                agentId: "agent-1",
-                ...mountedHistory(makeRows(ROW_COUNT)),
-                renderers: {
-                  renderHistoryVirtualizedRow: () => null,
-                  renderHistoryMountedRow: renderShortRow,
-                  renderLiveHeadRow: renderShortRow,
-                  renderLiveAuxiliary: () => null,
-                },
-                listEmptyComponent: null,
-                viewportRef,
-                routeBottomAnchorRequest: null,
-                isAuthoritativeHistoryReady: true,
-                revealInitialHistory: true,
-                suppressInitialHide,
-                onNearBottomChange: () => {},
-                onNearHistoryStart: loadNoHistory,
-                isLoadingOlderHistory: false,
-                hasOlderHistory: false,
-                olderHistoryProgressKey: null,
-                scrollEnabled: true,
-                listStyle: FILL,
-                baseListContentContainerStyle: undefined,
-                forwardListContentContainerStyle: undefined,
-                contentMaxWidth: undefined,
-              })}
-            </View>
-          </Shell>,
+          renderShortHistoryViewport({
+            strategy,
+            viewportRef,
+            agentId: "agent-1",
+            rows: makeRows(ROW_COUNT),
+            revealInitialHistory: true,
+            suppressInitialHide,
+          }),
         );
       });
 
@@ -366,6 +394,103 @@ describe("NativeStreamViewport", () => {
       observer.disconnect();
     },
   );
+
+  it.each([
+    { turn: "idle", footerHeight: 0, liveAuxiliary: null },
+    {
+      turn: "running",
+      footerHeight: LIVE_FOOTER_STYLE.height,
+      liveAuxiliary: <View testID="live-footer" style={LIVE_FOOTER_STYLE} />,
+    },
+  ])(
+    "keeps the overlay clearance under the last content of an $turn chat",
+    async ({ footerHeight, liveAuxiliary }) => {
+      const OVERLAY_INSET = 32;
+      const strategy = createNativeStreamStrategy();
+      const viewportRef = createRef<StreamViewportHandle | null>();
+
+      await act(async () => {
+        root.render(
+          renderShortHistoryViewport({
+            strategy,
+            viewportRef,
+            agentId: "agent-1",
+            rows: makeRows(ROW_COUNT),
+            revealInitialHistory: true,
+            suppressInitialHide: true,
+            bottomOverlayInset: OVERLAY_INSET,
+            liveAuxiliary,
+          }),
+        );
+      });
+
+      const gapBelow = (testID: string) => {
+        const scroller = host.querySelector('[data-testid="agent-chat-scroll"]');
+        const element = host.querySelector(`[data-testid="${testID}"]`);
+        if (!scroller || !element) return null;
+        return scroller.getBoundingClientRect().bottom - element.getBoundingClientRect().bottom;
+      };
+      const lastRow = `native-row-msg-${ROW_COUNT - 1}`;
+      await expect.poll(() => gapBelow(lastRow)).toBe(OVERLAY_INSET + footerHeight);
+      if (footerHeight) await expect.poll(() => gapBelow("live-footer")).toBe(OVERLAY_INSET);
+    },
+  );
+
+  it("draws cold-fetched history at opacity 1 in the same commit revealInitialHistory turns true", async () => {
+    const strategy = createNativeStreamStrategy();
+    const viewportRef = createRef<StreamViewportHandle | null>();
+    const layoutOpacities: number[] = [];
+
+    function LayoutOpacityProbe({ active }: { active: boolean }) {
+      useLayoutEffect(() => {
+        if (!active) return;
+        const el = host.querySelector('[data-testid="agent-chat-scroll"]');
+        if (el) layoutOpacities.push(effectiveOpacity(el));
+      });
+      return null;
+    }
+
+    await act(async () => {
+      root.render(
+        renderShortHistoryViewport({
+          strategy,
+          viewportRef,
+          agentId: "agent-cold-reveal",
+          rows: [],
+          isInitialHistoryLoading: true,
+          revealInitialHistory: false,
+          suppressInitialHide: false,
+          probe: <LayoutOpacityProbe active={false} />,
+        }),
+      );
+    });
+
+    const scroller = host.querySelector<HTMLElement>('[data-testid="agent-chat-scroll"]');
+    expect(scroller).not.toBeNull();
+    expect(effectiveOpacity(scroller!)).toBe(0);
+
+    await act(async () => {
+      root.render(
+        renderShortHistoryViewport({
+          strategy,
+          viewportRef,
+          agentId: "agent-cold-reveal",
+          rows: makeRows(ROW_COUNT),
+          isInitialHistoryLoading: false,
+          revealInitialHistory: true,
+          suppressInitialHide: true,
+          probe: <LayoutOpacityProbe active />,
+        }),
+      );
+    });
+
+    expect(layoutOpacities.length).toBeGreaterThan(0);
+    expect(layoutOpacities[0]).toBe(1);
+    await expect.poll(countRenderedRows).toBeGreaterThan(0);
+    const firstRow = host.querySelector('[data-testid^="native-row-"]');
+    expect(firstRow).not.toBeNull();
+    expect(effectiveOpacity(firstRow!)).toBe(1);
+  });
 
   it("commits nothing while a reader scrolls between the thresholds", async () => {
     const strategy = createNativeStreamStrategy();
