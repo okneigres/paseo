@@ -4,6 +4,7 @@ import { SidebarViewSlot, useIsDefaultSidebarViewShown } from "@/plugins/sidebar
 import { useAddHost } from "@/hosts/add-host";
 import type { LucideIcon } from "lucide-react-native";
 import Archive from "lucide-react-native/icons/archive";
+import Blocks from "lucide-react-native/icons/blocks";
 import FolderPlus from "lucide-react-native/icons/folder-plus";
 import GitBranch from "lucide-react-native/icons/git-branch";
 import Server from "lucide-react-native/icons/server";
@@ -110,11 +111,16 @@ import { systemBackPress, type BackPressSource } from "@/components/ui/isolated-
 import { useCloseAgentListGesture } from "@/mobile-panels/gestures";
 import { MobilePanelOverlay } from "@/mobile-panels/presentation";
 import {
+  buildPluginsRoute,
   buildSchedulesRoute,
   buildSettingsHostSectionRoute,
   buildSettingsSectionRoute,
 } from "@/utils/host-routes";
-import { useGetCurrentRouteLocation } from "@/navigation/route-location";
+import {
+  useGetCurrentRouteLocation,
+  useIsPluginsRoute,
+  useIsSchedulesRoute,
+} from "@/navigation/route-location";
 import { getSettingsSidebarWorkspace } from "@/navigation/settings-presentation";
 import { openSettingsFromSidebar } from "@/navigation/settings-navigation";
 import { UsageSidebarItem, UsageSidebarRoot, useOpenSidebarUsage } from "@/usage";
@@ -156,6 +162,7 @@ interface SidebarLabels {
   archived: string;
   hosts: string;
   newWorkspace: string;
+  plugins: string;
   schedules: string;
   search: string;
   settings: string;
@@ -271,6 +278,11 @@ export const LeftSidebar = memo(function LeftSidebar({ active }: { active: boole
     router.push(buildSchedulesRoute());
   }, [closeSidebar]);
 
+  const handlePlugins = useCallback(() => {
+    closeSidebar();
+    router.push(buildPluginsRoute());
+  }, [closeSidebar]);
+
   const labels = useMemo(
     (): SidebarLabels => ({
       addProject: t("sidebar.actions.addProject"),
@@ -278,6 +290,7 @@ export const LeftSidebar = memo(function LeftSidebar({ active }: { active: boole
       archived: t("sidebar.archived.title"),
       hosts: t("sidebar.actions.hosts"),
       newWorkspace: t(builtinSidebarNavLabelKey("new-workspace")),
+      plugins: t("sidebar.plugins.title"),
       schedules: t(builtinSidebarNavLabelKey("schedules")),
       search: t(builtinSidebarNavLabelKey("search")),
       settings: t("sidebar.actions.settings"),
@@ -406,6 +419,7 @@ export const LeftSidebar = memo(function LeftSidebar({ active }: { active: boole
               handleOpenProject={handleOpenProject}
               handleAddSeparator={handleAddSeparator}
               handleArchived={handleArchived}
+              handlePlugins={handlePlugins}
               handleSchedules={handleSchedules}
               handleSettings={handleSettings}
               labels={labels}
@@ -428,6 +442,7 @@ export const LeftSidebar = memo(function LeftSidebar({ active }: { active: boole
       handleManageHosts,
       handleOpenHostSettings,
       handleOpenProject,
+      handlePlugins,
       handleSchedules,
       handleAddSeparator,
       handleSettings,
@@ -565,7 +580,6 @@ function SidebarWorkspaceBody({
             onImportSession={onImportSession}
             parentGestureRef={parentGestureRef}
             onBeforeCreateNavigate={closeSidebar}
-            dragGestureHostActive={active}
           />
         )}
         <SidebarSelectionHostConnector active={active} entriesStore={entriesStore} />
@@ -734,6 +748,7 @@ export function SidebarFooter({
   handleOpenProject,
   handleAddSeparator,
   handleArchived,
+  handlePlugins,
   handleSchedules,
   handleSettings,
   labels,
@@ -745,6 +760,7 @@ export function SidebarFooter({
   handleOpenProject: () => void;
   handleAddSeparator: () => void;
   handleArchived: () => void;
+  handlePlugins: () => void;
   handleSchedules: () => void;
   handleSettings: () => void;
   labels: {
@@ -752,6 +768,7 @@ export function SidebarFooter({
     addSeparator: string;
     archived: string;
     hosts: string;
+    plugins: string;
     schedules: string;
     settings: string;
     searchHosts: string;
@@ -792,12 +809,18 @@ export function SidebarFooter({
       overflowEntries.push({ kind: "action", action: key });
     }
   }
+  const schedulesOpen = useIsSchedulesRoute();
+  const pluginsOpen = useIsPluginsRoute();
+  // Archived is a Command Center tab, not a route.
+  const archivedOpen = useKeyboardShortcutsStore(
+    (state) => state.commandCenterOpen && state.commandCenterTab === "archived",
+  );
   const iconLineRef = useRef<View | null>(null);
   const isInline = (action: SidebarFooterAction) => inline.includes(action);
 
   // One line of icons: Add project, Usage (unless the Usage item above opens it), Hosts,
-  // Schedules, Archived, then Help and Settings at the end. Actions that don't fit move behind
-  // a caret before Settings.
+  // Schedules, Archived, Plugins, then Help and Settings at the end. Actions that don't fit move
+  // behind a caret before Settings. The one whose screen is open is highlighted.
   return (
     <UsageSidebarRoot>
       <View style={styles.footerContainer} testID="sidebar-footer">
@@ -843,6 +866,7 @@ export function SidebarFooter({
               testID="sidebar-schedules"
               label={labels.schedules}
               icon={builtinSidebarNavIcon("schedules")}
+              active={schedulesOpen}
             />
           ) : null}
           {isInline("archived") ? (
@@ -851,6 +875,16 @@ export function SidebarFooter({
               testID="sidebar-archived"
               label={labels.archived}
               icon={Archive}
+              active={archivedOpen}
+            />
+          ) : null}
+          {isInline("plugins") ? (
+            <FooterIconButton
+              onPress={handlePlugins}
+              testID="sidebar-plugins"
+              label={labels.plugins}
+              icon={Blocks}
+              active={pluginsOpen}
             />
           ) : null}
           {iconItems.map((item) =>
@@ -875,6 +909,7 @@ export function SidebarFooter({
               onAddProject={handleOpenProject}
               onAddSeparator={handleAddSeparator}
               onArchived={handleArchived}
+              onPlugins={handlePlugins}
               onSchedules={handleSchedules}
               onSettings={handleSettings}
               onAddHost={handleAddHost}

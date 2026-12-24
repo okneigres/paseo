@@ -83,7 +83,7 @@ import {
 import { useIosHardwareKeyboardSubmit } from "@/hooks/use-ios-hardware-keyboard-submit";
 import { formatShortcut, type ShortcutKey } from "@/utils/format-shortcut";
 import { getShortcutOs } from "@/utils/shortcut-platform";
-import { getIsElectron, isWeb } from "@/constants/platform";
+import { getIsElectron, isNative, isWeb } from "@/constants/platform";
 import { composerMinInputHeight } from "@/constants/presentation";
 import { supportsTouchHaptics } from "@/constants/touch-timing";
 import { useIsCompactFormFactor } from "@/constants/layout";
@@ -98,12 +98,11 @@ import {
   type PromptEditorAppearance,
   type PromptEditorHandle,
   type PromptKeyEvent,
+  type PromptLanguage,
   type PromptPaste,
   type PromptReplaceOptions,
   type PromptSelection,
-  type PromptTokenizer,
 } from "@/rich-text";
-import { renderPromptToken } from "@/composer/token-pill";
 import { composerLineHeight } from "@/composer/line-height";
 import {
   resolveSendTooltipLabel,
@@ -119,6 +118,7 @@ import {
   resolveComposerSurfacePresentation,
   resolveComposerSurfaceText,
   resolvePromptResetKey,
+  shouldResetPromptInput,
   resolveMessageInputEnterAction,
   resolveRetainedSelection,
   resolveShouldSubmitOnEnter,
@@ -231,8 +231,8 @@ export interface MessageInputProps {
   textReplacement: TextReplacement;
   /** Replaces the submit icon with this label, still inside the composer's own toolbar row. */
   submitLabel?: string;
-  /** Reads the files, commands and skills shown as pills. Omit to show the prompt as plain text. */
-  tokenize?: PromptTokenizer;
+  /** What shows as file, command and skill pills. Omit to show the prompt as plain text. */
+  prompt?: PromptLanguage;
 }
 
 export interface MessageInputRef {
@@ -712,7 +712,7 @@ interface ComposerTextSurfaceProps {
   focusHintVisible: boolean;
   focusInputKeys: ShortcutChord | null | undefined;
   focusHintLabel: string;
-  tokenize: PromptTokenizer | undefined;
+  prompt: PromptLanguage | undefined;
 }
 
 /**
@@ -776,8 +776,7 @@ function ComposerTextSurface(props: ComposerTextSurfaceProps): React.ReactElemen
         onFocus={props.onFocus}
         onBlur={props.onBlur}
         onRenderedLinesChange={props.compact ? props.onRenderedLinesChange : undefined}
-        tokenize={props.tokenize}
-        renderToken={props.tokenize ? renderPromptToken : undefined}
+        prompt={props.prompt}
       />
       {shouldShowFocusHint ? (
         <Text
@@ -1171,7 +1170,7 @@ interface ResolvedMessageInputProps {
   readOnly: boolean;
   textReplacement: TextReplacement;
   submitLabel: string | undefined;
-  tokenize: PromptTokenizer | undefined;
+  prompt: PromptLanguage | undefined;
 }
 
 function resolveMessageInputProps(props: MessageInputProps): ResolvedMessageInputProps {
@@ -1222,7 +1221,7 @@ function resolveMessageInputProps(props: MessageInputProps): ResolvedMessageInpu
     readOnly: props.readOnly ?? false,
     textReplacement: props.textReplacement,
     submitLabel: props.submitLabel,
-    tokenize: props.tokenize,
+    prompt: props.prompt,
   };
 }
 
@@ -1307,7 +1306,7 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
       readOnly,
       textReplacement,
       submitLabel,
-      tokenize,
+      prompt,
     } = resolveMessageInputProps(props);
     const { isPaneFocused } = useComposerKeyboardScope();
     const mode = resolveComposerInputMode(inputMode);
@@ -1491,20 +1490,17 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
     useLayoutEffect(() => {
       if (appliedTextReplacementKeyRef.current === textReplacement.key) return;
       appliedTextReplacementKeyRef.current = textReplacement.key;
+      const resetInput = shouldResetPromptInput(valueRef.current, textReplacement, isNative);
       valueRef.current = textReplacement.text;
       updateLiveTextPresence(textReplacement.text);
       const retainedSelection =
         textReplacement.kind === "replace" ? null : retainedSelectionRef.current;
       // Another draft's initial text is followed by its hydrated text, which needs the caret too.
       if (textReplacement.kind !== "initial") retainedSelectionRef.current = null;
-      // Another draft's initial text loads through the document key.
-      if (textReplacement.kind !== "initial") {
-        if (textReplacement.text === "") {
-          // Clearing also lets the native input drop the sizing of its previous text.
-          textInputRef.current?.reset();
-        } else if (textReplacement.kind === "replace") {
-          textInputRef.current?.replaceText(textReplacement.text);
-        }
+      if (resetInput) {
+        textInputRef.current?.reset();
+      } else if (textReplacement.kind === "replace") {
+        textInputRef.current?.replaceText(textReplacement.text);
       }
       if (textReplacement.kind !== "replace") {
         // The editor holds this text with a fresh history, from its keys or the reset above.
@@ -2115,7 +2111,7 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
             fullscreen={isFullscreen}
             compact={isCompact}
             onRenderedLinesChange={setRenderedLines}
-            tokenize={tokenize}
+            prompt={prompt}
             focusHintVisible={
               !isFullscreen &&
               supportsConfigurableComposerSendKeys &&
@@ -2156,7 +2152,7 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
         hasLiveText,
         value,
         focusInputKeys,
-        tokenize,
+        prompt,
         setRenderedLines,
       ],
     );

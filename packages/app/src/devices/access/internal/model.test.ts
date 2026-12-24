@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   ACCESS_PERMISSION_PRESETS,
   type AccessAccountEntry,
-  type AccessCredentialSummary,
   type AccessInvitationSummary,
 } from "@getpaseo/protocol/access";
 import type { DaemonSessionSummary } from "@getpaseo/protocol/daemon-clients";
@@ -10,51 +9,18 @@ import type { DaemonPermission } from "@getpaseo/protocol/daemon-permissions";
 import {
   buildDevicesScreenModel,
   describeInviteExpiry,
+  describeSignedInAccount,
   type AccessSnapshot,
   type DevicesScreenInput,
   type DevicesScreenModel,
 } from "./model";
+import { account, credential } from "./test-fixtures";
 import type { LiveClients } from "@/devices/live-clients";
 
 const NOW = Date.parse("2026-12-19T12:00:00Z");
 const OWNER_PERMISSIONS = [...ACCESS_PERMISSION_PRESETS.owner];
 const COLLABORATOR_PERMISSIONS = [...ACCESS_PERMISSION_PRESETS.collaborator];
 const MINUTE = 60_000;
-
-function credential(
-  id: string,
-  accountId: string,
-  overrides: Partial<AccessCredentialSummary> = {},
-): AccessCredentialSummary {
-  return {
-    id,
-    accountId,
-    alg: "ed25519",
-    publicKeyB64: `key-${id}`,
-    label: `${id} device`,
-    clientType: "app",
-    createdAt: "2026-12-01T00:00:00Z",
-    lastUsedAt: "2026-12-19T11:00:00Z",
-    revokedAt: null,
-    ...overrides,
-  };
-}
-
-function account(
-  id: string,
-  credentials: AccessCredentialSummary[] = [],
-  overrides: Partial<AccessAccountEntry> = {},
-): AccessAccountEntry {
-  return {
-    id,
-    service: false,
-    label: id,
-    avatarRevision: null,
-    permissions: COLLABORATOR_PERMISSIONS,
-    credentials,
-    ...overrides,
-  };
-}
 
 function invitation(
   id: string,
@@ -665,5 +631,37 @@ describe("requiring invites over the relay", () => {
 
   it("offers nothing once the host already requires them", () => {
     expect(openWith(true)).toBeNull();
+  });
+});
+
+describe("the signed-in account on the host page", () => {
+  const alex = { id: "acct_alex", label: "Alex", avatarRevision: null };
+
+  function describeAccount(overrides: Partial<Parameters<typeof describeSignedInAccount>[0]> = {}) {
+    return describeSignedInAccount({
+      isConnected: true,
+      currentAccount: alex,
+      serverPermissions: COLLABORATOR_PERMISSIONS,
+      ...overrides,
+    });
+  }
+
+  it("names an owner who may manage access", () => {
+    expect(describeAccount({ serverPermissions: OWNER_PERMISSIONS })).toEqual({
+      ...alex,
+      role: "owner",
+    });
+  });
+
+  it("names a collaborator who may not", () => {
+    expect(describeAccount()).toEqual({ ...alex, role: "collaborator" });
+  });
+
+  it("says nothing while the host is disconnected", () => {
+    expect(describeAccount({ isConnected: false })).toBeNull();
+  });
+
+  it("says nothing on a host that names no account", () => {
+    expect(describeAccount({ currentAccount: undefined })).toBeNull();
   });
 });

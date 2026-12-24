@@ -36,7 +36,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/component
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useShortcutKeys } from "@/keyboard";
 import { WORKSPACE_SECONDARY_HEADER_HEIGHT, useIsCompactFormFactor } from "@/constants/layout";
-import { CONTROL_HEIGHTS } from "@/components/ui/control-geometry";
+import { CONTROL_HEIGHTS, controlHeightForLayout } from "@/components/ui/control-geometry";
 import type { ShortcutKey } from "@/utils/format-shortcut";
 import { Shortcut } from "@/components/ui/shortcut";
 import { useWorkspaceTabLayout } from "@/screens/workspace/use-workspace-tab-layout";
@@ -71,7 +71,8 @@ import {
   useHorizontalScrollBoundary,
 } from "@/components/ui/horizontal-scroll-boundary";
 
-const DEFAULT_INLINE_ADD_BUTTON_RESERVED_WIDTH = 36;
+// `inlineNewTabButton` inside the padding of `inlineAddButton`.
+const INLINE_ADD_BUTTON_RESERVED_WIDTH = controlHeightForLayout("sm", false) + SPACING[1] * 2;
 const PANE_SPLIT_ACTIONS_HORIZONTAL_PADDING = 2;
 const PANE_SPLIT_ACTIONS_OUTER_MARGIN =
   paneContentToolbarTrailingPadding(false, "glyph") - PANE_SPLIT_ACTIONS_HORIZONTAL_PADDING;
@@ -161,6 +162,7 @@ function WorkspacePaneToolbarActions({
   const { t } = useTranslation();
   const splitRightKeys = useShortcutKeys("paseo/workspace.pane.split.right");
   const splitDownKeys = useShortcutKeys("paseo/workspace.pane.split.down");
+  const maximizeKeys = useShortcutKeys("paseo/workspace.pane.maximize.toggle");
   const splitActionsVisible = showSplitActions && Boolean(onSplitRight && onSplitDown);
   const splitRightLeading = useMemo(
     () => <ThemedColumns2 size={TAB_RAIL_GLYPH_SIZE} uniProps={extraMutedColorMapping} />,
@@ -197,6 +199,7 @@ function WorkspacePaneToolbarActions({
               ? "workspace.tabs.actions.restorePane"
               : "workspace.tabs.actions.maximizePane",
           )}
+          shortcut={maximizeKeys}
           selected={paneMaximized}
           testID={paneMaximized ? "workspace-restore-pane" : "workspace-maximize-pane"}
           onPress={onTogglePaneMaximized}
@@ -657,7 +660,7 @@ function buildWorkspaceTabLayoutMetrics(input: {
     rowHorizontalInset: 0,
     actionsReservedWidth: Math.max(
       0,
-      DEFAULT_INLINE_ADD_BUTTON_RESERVED_WIDTH +
+      INLINE_ADD_BUTTON_RESERVED_WIDTH +
         (input.focusModeEnabled ? EXIT_FOCUS_MODE_RESERVED_WIDTH : 0) +
         (input.showPaneSplitActions ? PANE_SPLIT_ACTIONS_RESERVED_WIDTH : 0) +
         (input.showPaneMaximizeAction ? PANE_MAXIMIZE_ACTION_RESERVED_WIDTH : 0),
@@ -665,6 +668,7 @@ function buildWorkspaceTabLayoutMetrics(input: {
     rowPaddingHorizontal: TAB_ROW_PADDING_HORIZONTAL,
     tabGap: TAB_CHIP_GAP,
     minTabWidth: TAB_MIN_WIDTH,
+    maxTabWidth: TAB_MAX_WIDTH,
   };
 }
 
@@ -785,12 +789,12 @@ export function TabStrip({
   const sortableItemStyle = useMemo(
     () => ({
       minWidth: TAB_MIN_WIDTH,
-      maxWidth: TAB_MAX_WIDTH,
+      maxWidth: layout.maxTabWidth,
       flexShrink: allowShrink ? 1 : 0,
       marginLeft: TAB_CHIP_GAP / 2,
       marginRight: TAB_CHIP_GAP / 2,
     }),
-    [allowShrink],
+    [allowShrink, layout.maxTabWidth],
   );
 
   const onSidebar = rail === "sidebar";
@@ -1057,9 +1061,11 @@ const styles = StyleSheet.create((theme) => ({
     flexDirection: "row",
     alignItems: "center",
     gap: theme.spacing[1],
-    flexGrow: 1,
+    // Neither the chip nor its wrappers may set `flexGrow`. React Native's Yoga lets a growing child
+    // fill a content-sized parent up to its `maxWidth`, which makes every short tab TAB_MAX_WIDTH
+    // wide. The minimum sits here so the painted pill reaches it, not only the slot around it.
     flexShrink: 1,
-    minWidth: 0,
+    minWidth: TAB_MIN_WIDTH,
     userSelect: "none",
   },
   tabFill: (backdrop: SurfaceBackdrop) => ({
@@ -1068,7 +1074,6 @@ const styles = StyleSheet.create((theme) => ({
   tabHoverFrame: {
     position: "relative",
     flexDirection: "row",
-    flexGrow: 1,
     flexShrink: 1,
     minWidth: 0,
   },
@@ -1076,7 +1081,6 @@ const styles = StyleSheet.create((theme) => ({
     position: "relative",
     overflow: "visible",
     flexDirection: "row",
-    flexGrow: 1,
     flexShrink: 1,
     minWidth: 0,
   },
@@ -1084,7 +1088,6 @@ const styles = StyleSheet.create((theme) => ({
     flexDirection: "row",
     alignItems: "center",
     gap: theme.spacing[1],
-    flexGrow: 1,
     flexShrink: 1,
     minWidth: 0,
     userSelect: "none",

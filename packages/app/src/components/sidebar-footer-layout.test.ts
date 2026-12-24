@@ -20,7 +20,7 @@ function layout(rowWidth: number, controlSize: number) {
 }
 
 describe("sidebar footer layout", () => {
-  it("keeps every action inline at the default width with pointer sizing, and moves Usage and Help on touch", () => {
+  it("keeps every action inline at the default width with pointer sizing, and moves Usage, Plugins, and Help on touch", () => {
     expect(layout(DEFAULT_SIDEBAR_WIDTH, POINTER)).toEqual({
       inline: [
         "add-project",
@@ -29,15 +29,16 @@ describe("sidebar footer layout", () => {
         "hosts",
         "schedules",
         "archived",
+        "plugins",
         "help",
         "settings",
       ],
       overflow: [],
     });
-    // Fork: Add separator makes eight actions, so touch sizing overflows it too.
+    // Fork: Add separator makes nine actions, so touch sizing overflows it and Plugins too.
     expect(layout(DEFAULT_SIDEBAR_WIDTH, TOUCH)).toEqual({
       inline: ["add-project", "hosts", "schedules", "archived", "settings"],
-      overflow: ["usage", "add-separator", "help"],
+      overflow: ["usage", "add-separator", "plugins", "help"],
     });
     expect(
       resolveSidebarFooterLayout({
@@ -48,14 +49,14 @@ describe("sidebar footer layout", () => {
       }),
     ).toEqual({
       inline: ["add-project", "hosts", "schedules", "archived", "settings"],
-      overflow: ["add-separator", "help"],
+      overflow: ["add-separator", "plugins", "help"],
     });
   });
 
-  it("moves Usage and Help behind the caret at the minimum width with pointer sizing when Usage icon is shown", () => {
+  it("moves Usage, Plugins, and Help behind the caret at the minimum width with pointer sizing", () => {
     expect(layout(MIN_SIDEBAR_WIDTH, POINTER)).toEqual({
       inline: ["add-project", "hosts", "schedules", "archived", "settings"],
-      overflow: ["usage", "add-separator", "help"],
+      overflow: ["usage", "add-separator", "plugins", "help"],
     });
     expect(
       resolveSidebarFooterLayout({
@@ -64,15 +65,15 @@ describe("sidebar footer layout", () => {
         rowPadding: ROW_PADDING,
         actions: sidebarFooterActions({ usageItemShown: true }),
       }).overflow,
-    ).toEqual(["add-separator", "help"]);
+    ).toEqual(["add-separator", "plugins", "help"]);
   });
 
   // The iPhone Duo report: the folded sidebar column is about the minimum width, and touch
-  // sizing makes seven 44pt buttons plus padding exceed 200pt (only 4 slots fit: 3 inline + caret).
-  it("moves Schedules, Archived, Usage, and Help behind the caret at the minimum width with touch sizing", () => {
+  // sizing makes nine 44pt buttons plus padding exceed 200pt (only 4 slots fit: 3 inline + caret).
+  it("moves Schedules, Archived, Plugins, Usage, and Help behind the caret at the minimum width with touch sizing", () => {
     expect(layout(MIN_SIDEBAR_WIDTH, TOUCH)).toEqual({
       inline: ["add-project", "hosts", "settings"],
-      overflow: ["usage", "add-separator", "schedules", "archived", "help"],
+      overflow: ["usage", "add-separator", "schedules", "archived", "plugins", "help"],
     });
   });
 
@@ -80,12 +81,21 @@ describe("sidebar footer layout", () => {
     // Three slots: two actions and the caret.
     expect(layout(3 * TOUCH + 2 * ROW_PADDING, TOUCH)).toEqual({
       inline: ["add-project", "settings"],
-      overflow: ["usage", "add-separator", "hosts", "schedules", "archived", "help"],
+      overflow: ["usage", "add-separator", "hosts", "schedules", "archived", "plugins", "help"],
     });
     // Two slots: Settings and the caret.
     expect(layout(2 * TOUCH + 2 * ROW_PADDING, TOUCH)).toEqual({
       inline: ["settings"],
-      overflow: ["add-project", "usage", "add-separator", "hosts", "schedules", "archived", "help"],
+      overflow: [
+        "add-project",
+        "usage",
+        "add-separator",
+        "hosts",
+        "schedules",
+        "archived",
+        "plugins",
+        "help",
+      ],
     });
   });
 
@@ -93,25 +103,33 @@ describe("sidebar footer layout", () => {
     const actions = sidebarFooterActions({ usageItemShown: true });
     const plugins = ["plugin:sample:inbox", "plugin:sample:environment"] as const;
 
-    // 7 slots = 6 inline + caret: all 6 core icons stay inline while both plugin actions overflow.
+    // 8 slots = 7 inline + caret: all 8 core icons (with the fork's separator button) stay inline while both plugin actions overflow.
     expect(
       resolveSidebarFooterLayout({
-        rowWidth: 7 * TOUCH + 2 * ROW_PADDING,
+        rowWidth: 8 * TOUCH + 2 * ROW_PADDING,
         controlSize: TOUCH,
         rowPadding: ROW_PADDING,
         actions,
         pluginActions: plugins,
       }),
     ).toEqual({
-      inline: ["add-project", "add-separator", "hosts", "schedules", "archived", "settings"],
+      inline: [
+        "add-project",
+        "add-separator",
+        "hosts",
+        "schedules",
+        "archived",
+        "plugins",
+        "settings",
+      ],
       overflow: ["plugin:sample:inbox", "plugin:sample:environment", "help"],
     });
 
-    // 8 slots with 3 plugins (10 total = 7 inline + caret): Schedules and Archived stay inline
-    // before plugin actions while Help, Settings, and plugin icons overflow right-to-left.
+    // 9 slots with 3 plugins (11 total = 8 inline + caret): all 8 core icons stay inline while
+    // every plugin icon and Help overflow right-to-left.
     expect(
       resolveSidebarFooterLayout({
-        rowWidth: 8 * TOUCH + 2 * ROW_PADDING,
+        rowWidth: 9 * TOUCH + 2 * ROW_PADDING,
         controlSize: TOUCH,
         rowPadding: ROW_PADDING,
         actions,
@@ -124,13 +142,14 @@ describe("sidebar footer layout", () => {
         "hosts",
         "schedules",
         "archived",
+        "plugins",
         "help",
         "settings",
       ],
       overflow: ["plugin:sample:inbox", "plugin:sample:environment", "plugin:sample:logs"],
     });
 
-    // 4 slots = 3 inline + caret: Settings, Add project, Hosts survive; the rest overflow.
+    // 4 slots = 3 inline + caret: Settings, Add project, Hosts survive; Schedules, Archived, Plugins, Help, and plugin icons overflow.
     expect(
       resolveSidebarFooterLayout({
         rowWidth: 4 * TOUCH + 2 * ROW_PADDING,
@@ -145,6 +164,7 @@ describe("sidebar footer layout", () => {
         "add-separator",
         "schedules",
         "archived",
+        "plugins",
         "plugin:sample:inbox",
         "plugin:sample:environment",
         "help",
@@ -162,14 +182,15 @@ describe("sidebar footer layout", () => {
         "hosts",
         "schedules",
         "archived",
+        "plugins",
         "help",
         "settings",
       ],
     });
   });
 
-  it("fits all eight actions exactly at their combined width", () => {
-    const exact = 8 * TOUCH + 2 * ROW_PADDING;
+  it("fits all nine actions exactly at their combined width", () => {
+    const exact = 9 * TOUCH + 2 * ROW_PADDING;
     expect(layout(exact, TOUCH).overflow).toEqual([]);
     // Browser layout rounds a little below the exact width.
     expect(layout(exact - 0.4, TOUCH).overflow).toEqual([]);
@@ -203,6 +224,7 @@ describe("sidebar footer actions", () => {
       "hosts",
       "schedules",
       "archived",
+      "plugins",
       "help",
       "settings",
     ]);
