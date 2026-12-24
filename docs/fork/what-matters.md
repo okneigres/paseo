@@ -36,6 +36,7 @@ verified since the last merges. "Where" points to the commits that built it.
 | The add-project dialog never uses `~`: paths are always full                                                                                                             | `61fea3f71`                           | holds                                                                          |
 | Folders can be browsed with the mouse from the filesystem root, page by page                                                                                             | `9abbefc0b`, `73e88c640`, `1e673825c` | broken — upstream's tabbed flow replaced it in merge `6477dcf25`; os to decide |
 | Adding a project explains why it failed; a directory whose repository cannot be read still gets added; missing git objects are fetched from the checkout's remotes first | `aa1545c18`, `53f08dd12`, `eb2e036f0` | unchecked                                                                      |
+| Add project → Existing searches only folders that exist on the host once a query is typed; remembered project roots are offered only for an empty query                  | `add-project-existing-search`         | holds; added 2026-12-25, not yet seen live                                     |
 
 ## Terminals
 

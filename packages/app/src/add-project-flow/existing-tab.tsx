@@ -37,10 +37,16 @@ export function useExistingTab(input: {
     enabled: state.tab === "existing" && canAddProject && query.trim().length > 0,
   });
 
+  // Typed queries list directories that exist on the host. Remembered project roots only fill
+  // the empty query, so they cannot hide or outrank the folders the user is searching for.
   const paths = useMemo(
     () =>
       canAddProject
-        ? buildProjectPickerOptions({ recommendedPaths, serverPaths: search.items, query })
+        ? buildProjectPickerOptions({
+            recommendedPaths: query.trim() ? [] : recommendedPaths,
+            serverPaths: search.items,
+            query,
+          })
         : [],
     [canAddProject, query, recommendedPaths, search.items],
   );
