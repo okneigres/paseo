@@ -4,7 +4,10 @@ import type { GetProvidersSnapshotResponseMessage } from "@getpaseo/protocol/mes
 import { providerSnapshotCache, type ProviderSnapshotCache } from "./provider-snapshot-cache";
 import { queryClient as singletonQueryClient } from "./query-client";
 import { replaceProviderSnapshotIcons } from "@/data/provider-icons";
-import { agentCommandsQueryRoot } from "@/agent-commands/cache";
+import {
+  agentCommandsQueryRoot,
+  invalidateCommandsForProviderChange,
+} from "@/agent-commands/cache";
 import type { AgentProvider } from "@getpaseo/protocol/agent-types";
 import { normalizeWorkspacePath } from "@/utils/workspace-identity";
 
@@ -135,7 +138,6 @@ export function providersSnapshotQuery(input: {
     queryKey: providersSnapshotQueryKey(input.serverId, cwd),
     // The content-hash cache already owns catalog and model identity.
     structuralSharing: false as const,
-    pushEvent: "providers_snapshot_update",
     queryFn: ({ signal }: { signal: AbortSignal }) =>
       fetchProvidersSnapshot({
         client: input.client(),
@@ -146,6 +148,40 @@ export function providersSnapshotQuery(input: {
         signal,
       }),
   };
+}
+
+/**
+ * Takes a provider the host has removed out of what is cached, ahead of the host's next update.
+ * That update finds the provider already gone, so what depended on it is refreshed here.
+ */
+export function dropProvidersSnapshotEntry(input: {
+  queryClient: QueryClient;
+  serverId: string;
+  providerId: string;
+}): void {
+  const { queryClient, serverId, providerId } = input;
+  const snapshots = queryClient.getQueriesData<Snapshot>({
+    queryKey: providersSnapshotQueryRoot(serverId),
+  });
+  for (const [queryKey, snapshot] of snapshots) {
+    if (!snapshot) continue;
+    const entries = snapshot.entries.filter((entry) => entry.provider !== providerId);
+    // The catalog and its hash still describe the provider, so they go with it.
+    queryClient.setQueryData<Snapshot>(queryKey, {
+      ...snapshot,
+      entries,
+      compactSnapshot: undefined,
+      snapshotHash: undefined,
+    });
+    // Every directory's commands for it are stale, whichever directory this snapshot is of.
+    void invalidateCommandsForProviderChange({
+      queryClient,
+      serverId,
+      cwd: null,
+      previous: snapshot.entries,
+      current: entries,
+    });
+  }
 }
 
 /**

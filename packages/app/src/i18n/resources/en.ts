@@ -2281,6 +2281,8 @@ export const en = {
       inviteRequiredHint: "Only people you invite can connect",
       passwordOrInviteRequired: "Host password or invite required",
       passwordOrInviteRequiredHint: "Anyone with either can connect",
+      afterChange: "After this change",
+      toConnectAgain: "To connect again",
     },
     access: {
       title: "Access",
@@ -2299,7 +2301,7 @@ export const en = {
       relayUpgradeLabel: "Old relay links still connect without an invite.",
       relayUpgradeAction: "Require invites over relay",
       relayLatchWarning:
-        "If you disable access control later, relay connections will still need an invite.",
+        "If you turn access control off later, relay connections will still need an invite.",
       roleOwner: "Owner",
       roleCollaborator: "Collaborator",
       deviceCountNone: "No devices",
@@ -2307,7 +2309,10 @@ export const en = {
       deviceCount_other: "{{count}} devices",
       online: "Online",
       revoke: "Revoke",
-      revokeAccess: "Revoke access",
+      signOut: "Sign out",
+      signOutTitle: "Sign out {{name}}",
+      remove: "Remove",
+      removeTitle: "Remove {{name}}",
       addDevice: "Add device",
       inviteExpiresMinutes: "Invite expires in {{count}}m",
       inviteExpiresHours: "Invite expires in {{count}}h",
@@ -2315,59 +2320,82 @@ export const en = {
       inviteeUnnamed: "Invited account",
       loading: "Loading access...",
       loadError: "Could not load access",
-      disableTitle: "Disable access control?",
-      disableMessage: "Anyone on your network will be able to connect without an invite.",
-      disableRelayNote: "Relay connections still need an invite.",
-      disableConfirm: "Disable",
       otherConnectionsTitle: "Other connections",
-      revokeDeviceTitle: "Revoke {{name}}?",
       revokeDeviceMessage: "This device disconnects and loses its access.",
-      revokeAccountTitle: "Revoke access for {{name}}?",
       revokeAccountMessage: "All of their devices disconnect and lose their access.",
       revokeInviteTitle: "Revoke invite for {{name}}?",
       revokeInviteMessage: "The invite link stops working.",
       revokePasswordNote: "Anyone with the host password can still connect.",
       changeError: "Unable to change access control",
+      changeBusy: "Another change is still being saved. Try again.",
+      changeConnectionLost: "Connection lost. Paseo could not confirm that the change was made.",
       revokeError: "Unable to revoke",
     },
-    accessImpact: {
-      enableTitle: "Enable access control",
-      enableIntro: "Only invited accounts can connect. Others can reconnect with an invite.",
-      enableConfirm: "Enable access control",
-      enabling: "Enabling...",
+    accessControl: {
+      turnOnTitle: "Turn on access control",
+      turnOn: "Turn on",
+      turningOn: "Turning on...",
+      turnOffTitle: "Turn off access control",
+      turnOff: "Turn off",
+      turningOff: "Turning off...",
       relayTitle: "Require invites over relay",
-      relayIntro:
-        "Relay connections will need an invite. LAN and Tailscale connections stay open. This can't be undone.",
       relayConfirm: "Require invites",
       relayConfirming: "Updating...",
-      staysConnected: "Stays connected",
-      disconnects: "Disconnects",
+      intro: {
+        turnOnSignsIn: "This device signs in as {{name}}.",
+        turnOnSignsInAndClosesRelay:
+          "This device signs in as {{name}}. If you turn access control off later, relay connections will still need an invite.",
+        turnOnSignsInAndClosesRelayBehindPassword:
+          "This device signs in as {{name}}. If you turn access control off and remove the host password later, relay connections will still need an invite.",
+        turnOnStaysSignedIn: "You stay signed in.",
+        turnOnStaysSignedInAndClosesRelay:
+          "You stay signed in. If you turn access control off later, relay connections will still need an invite.",
+        turnOnStaysSignedInAndClosesRelayBehindPassword:
+          "You stay signed in. If you turn access control off and remove the host password later, relay connections will still need an invite.",
+        turnOff: "Everyone stays signed in.",
+        relaySignsIn: "This can't be undone. This device signs in as {{name}}.",
+        relayStaysSignedIn: "This can't be undone. You stay signed in.",
+      },
+      staysSignedIn: "Stays signed in",
+      signedInAs: "Signed in as {{name}}",
+      usesHostPassword: "Using the host password",
+      inviteVersion: "Devices need Paseo {{version}} or later to use an invite.",
       clientsLoading: "Checking who is connected...",
       clientsUnavailable: "Could not check who is connected. Some connections may disconnect.",
     },
     password: {
-      setTitle: "Set password",
-      changeTitle: "Change password",
-      removeTitle: "Remove password",
+      setTitle: "Set host password",
+      changeTitle: "Change host password",
+      removeTitle: "Remove host password",
       setAction: "Set password",
       setting: "Setting...",
-      saveAction: "Save password",
-      saving: "Saving...",
+      changeAction: "Change password",
+      changing: "Changing...",
       removeAction: "Remove password",
       removing: "Removing...",
       show: "Show password",
       hide: "Hide password",
-      setInfo:
-        "Other remote devices disconnect immediately and will need this password. This device stays connected.",
-      setInfoAccessControl:
-        "A password keeps access control on. Devices with their own access stay connected. Other remote connections disconnect immediately and need the password or an invite. This device stays connected.",
-      changeInfo:
-        "Other remote devices disconnect immediately and will need the new password. This device stays connected.",
-      changeInfoAccessControl:
-        "Devices with their own access stay connected. Other remote connections disconnect immediately and need the new password or an invite. This device stays connected.",
+      intro: {
+        set: "Anyone with this password gets full control. You stay signed in.",
+        setHoldsAccessControl:
+          "Anyone with this password gets full control. A password keeps access control on. You stay signed in.",
+        change: "Everyone using the current password is signed out. You stay signed in.",
+        changeKeepsSignedInDevices:
+          "Devices with their own access stay connected. Other remote connections disconnect immediately and need the new password or an invite. This device stays connected.",
+        removeSignsOut: "Everyone using the password is signed out. You stay signed in.",
+        removeSignsOutAndIn:
+          "Everyone using the password is signed out. This device signs in as {{name}}.",
+        removeSignsOutRelay:
+          "Everyone using the password over the relay is signed out. You stay signed in.",
+        removeSignsOutRelayAndIn:
+          "Everyone using the password over the relay is signed out. This device signs in as {{name}}.",
+        removeKeepsAccessControl: "Access control stays on. New devices will need an invite.",
+        removeKeepsAccessControlAndSignsIn:
+          "Access control stays on. New devices will need an invite. This device signs in as {{name}}.",
+      },
       removeWarning:
         "Anyone with a pairing link or network access will be able to connect without a password.",
-      removeWarningKeepsAccessControl: "Access control stays on. New devices will need an invite.",
+      disconnected: "Disconnected until signed in",
       fields: {
         current: "Current password",
         new: "New password",
@@ -2376,7 +2404,7 @@ export const en = {
       },
       errors: {
         currentRequired: "Enter the current password.",
-        currentIncorrect: "Current password is incorrect.",
+        currentIncorrect: "Host password is incorrect.",
         tooShort: "Use at least 8 characters.",
         tooLong: "Password must be 72 bytes or fewer.",
         mismatch: "Passwords do not match.",
@@ -2385,10 +2413,10 @@ export const en = {
         set: "Password set.",
         setDisconnectedOne: "Password set. Disconnected 1 other device.",
         setDisconnectedOther: "Password set. Disconnected {{count}} other devices.",
-        updated: "Password updated.",
-        updatedDisconnectedOne: "Password updated. Disconnected 1 other device.",
-        updatedDisconnectedOther: "Password updated. Disconnected {{count}} other devices.",
-        removed: "Password removed.",
+        changed: "Password changed.",
+        changedSignedOutOne: "Password changed. 1 other signed out.",
+        changedSignedOutOther: "Password changed. {{count}} others signed out.",
+        removed: "Host password removed",
       },
     },
     connected: {
@@ -3246,6 +3274,9 @@ export const en = {
         promptTitle: "Allow plugin in this app?",
         promptDescription:
           "This plugin runs unsandboxed code in Paseo and can reach your connected hosts. Only allow plugins you trust.",
+        changedPromptTitle: "Allow changed plugin code in this app?",
+        changedPromptDescription:
+          "The app code this host sends for this plugin is different from what you allowed. This happens when the plugin is updated, and sometimes when Paseo is updated on the host.",
         pluginLabel: "Plugin",
         hostLabel: "Host",
         queueProgress: "{{step}} of {{total}}",
@@ -3281,7 +3312,8 @@ export const en = {
       },
       status: { running: "running", disabled: "disabled", failed: "failed", required: "required" },
       required: {
-        label: "Required",
+        mark: "Mark required",
+        unmark: "Unmark required",
         description: "Stop daemon if this plugin fails",
         saving: "Saving…",
       },
@@ -3631,7 +3663,7 @@ export const en = {
           ghostty: "Ghostty",
           nikus: "Nikus",
           pureBlack: "Pure black",
-          auto: "System",
+          system: "System",
         },
       },
       detailLevel: {
@@ -4043,6 +4075,7 @@ export const en = {
           "Save agent settings that you can pick quickly and that agents can use to delegate work",
         unavailable: "Connect to this host to manage agent profiles",
         unsupported: "This host runs a daemon that does not support agent profiles yet",
+        notFound: "This profile no longer exists",
         emptyState: "No profiles yet. Add one to start agents from a saved provider and model.",
         addProfileTitle: "Add agent profile",
         newProfile: "New profile",
@@ -4188,8 +4221,24 @@ export const en = {
     providers: {
       title: "Providers",
       addProvider: "Add provider",
+      addKind: {
+        registry: "From the registry",
+        duplicate: "Duplicate one of your providers",
+        duplicateHint: "The same CLI with its own name and settings, for example a second account.",
+        customCommand: "Custom command",
+        customCommandHint: "Any agent that speaks ACP",
+      },
+      customCommand: {
+        namePlaceholder: "My agent",
+        commandHint: "Starts an agent that speaks ACP",
+        problems: {
+          unclosedQuote: "Close the quote",
+          emptyArgument: "Remove the empty quotes",
+          homePath: "Use the full path. ~ is not expanded",
+          assignment: "Start with the program, not NAME=value",
+        },
+      },
       list: {
-        add: "Provider",
         updatingTo: "Updating to {{version}}...",
       },
       detail: {
@@ -4210,7 +4259,6 @@ export const en = {
         saveField: "Save {{label}}",
         clear: "Clear",
         clearField: "Clear {{label}}",
-        secretSaved: "Saved",
         notSet: "Not set",
         settings: "Settings",
         name: "Name",
@@ -4235,12 +4283,19 @@ export const en = {
         base: "Provider",
         create: "Create",
         advanced: "Advanced",
-        advancedHint: "Read from config.json",
         launchCommand: "Launch command",
         defaultValue: "Default",
         environment: "Environment variables",
-        none: "None",
-        secretRequiredTitle: "{{field}} required",
+        variables: {
+          add: "Add variable",
+          edit: "Edit variable",
+          value: "Value",
+          nameTaken: "A variable with this name already exists",
+          nameHasEquals: "A name can't contain =",
+          empty: "Empty",
+          editItem: "Edit",
+          removeMessage: "New agents won't get this variable",
+        },
         needsField: "Needs {{field}}",
         removeMessageWithoutFolder:
           "This deletes the provider and its saved keys. It cannot be undone.",
@@ -4251,6 +4306,7 @@ export const en = {
         removing: "Removing...",
         rename: "Rename",
         renameNamed: "Rename {{name}}",
+        editCommand: "Edit command",
       },
       remove: {
         confirmTitle: "Remove {{name}}?",
@@ -4420,6 +4476,9 @@ export const en = {
       },
       dangerZone: "Danger zone",
       removeHint: "Removes this project from Paseo without deleting files on disk",
+      discardTitle: "Discard changes?",
+      discardMessage: "You have unsaved changes to this project.",
+      discardConfirm: "Discard",
     },
   },
   externalProtocolPrompt: {

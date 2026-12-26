@@ -15,12 +15,11 @@ import { formatProjectRemoveConfirmationMessage } from "@/projects/use-remove-pr
 import { confirmDialog } from "@/utils/confirm-dialog";
 import { getCurrentProjectRemoveImpact } from "@/workspace/archive-impact";
 import { ProjectIconView } from "@/components/project-icon-view";
-import { SettingsCard, SettingsDetailRow } from "@/components/settings";
+import { SettingsCard, SettingsItemRow } from "@/components/settings";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { useProjects, type ProjectHostError } from "@/hooks/use-projects";
 import { useProjectIcons } from "@/projects/icons";
 import { createProjectIconTarget } from "@/projects/icon-target";
-import { openProjectSettings } from "@/navigation/settings-navigation";
 import type { ProjectHostEntry, ProjectSummary } from "@/utils/projects";
 
 const ThemedTrash2 = withUnistyles(Trash2);
@@ -33,6 +32,9 @@ const mutedSpinnerColor = (theme: Theme) => ({ color: theme.colors.foregroundMut
 
 interface ProjectsScreenProps {
   serverId: string;
+  /** The project whose page is open beside this list, or null. */
+  selectedProjectId: string | null;
+  onOpenProject: (projectId: string) => void;
 }
 
 interface HostProject {
@@ -40,7 +42,11 @@ interface HostProject {
   host: ProjectHostEntry;
 }
 
-export default function ProjectsScreen({ serverId }: ProjectsScreenProps) {
+export default function ProjectsScreen({
+  serverId,
+  selectedProjectId,
+  onOpenProject,
+}: ProjectsScreenProps) {
   const { t } = useTranslation();
   const { projects, hostErrors, isLoading, refetch } = useProjects();
   const hostProjects = useMemo<HostProject[]>(
@@ -94,6 +100,8 @@ export default function ProjectsScreen({ serverId }: ProjectsScreenProps) {
             project={project}
             host={host}
             iconDataUri={iconDataByProjectViewKey.get(project.viewKey) ?? null}
+            selected={host.projectId === selectedProjectId}
+            onOpenProject={onOpenProject}
             onRemoved={refetch}
           />
         ))}
@@ -122,18 +130,27 @@ interface ProjectRowProps {
   project: ProjectSummary;
   host: ProjectHostEntry;
   iconDataUri: string | null;
+  selected: boolean;
+  onOpenProject: (projectId: string) => void;
   onRemoved: () => void;
 }
 
-function ProjectRow({ project, host, iconDataUri, onRemoved }: ProjectRowProps) {
+function ProjectRow({
+  project,
+  host,
+  iconDataUri,
+  selected,
+  onOpenProject,
+  onRemoved,
+}: ProjectRowProps) {
   const { t } = useTranslation();
   const toast = useToast();
   const { viewKey } = project;
   const { projectName } = host;
   const [isRemoving, setIsRemoving] = useState(false);
   const handleNavigate = useCallback(() => {
-    openProjectSettings(host.serverId, host.projectId);
-  }, [host.projectId, host.serverId]);
+    onOpenProject(host.projectId);
+  }, [host.projectId, onOpenProject]);
 
   const handleRemove = useCallback(
     (event: GestureResponderEvent) => {
@@ -219,10 +236,11 @@ function ProjectRow({ project, host, iconDataUri, onRemoved }: ProjectRowProps) 
   );
 
   return (
-    <SettingsDetailRow
+    <SettingsItemRow
       leading={leading}
       label={projectName}
       onPress={handleNavigate}
+      selected={selected}
       accessibilityLabel={t("settings.projectList.editProject", { projectName })}
       testID={`project-row-${viewKey}`}
       control={removeControl}

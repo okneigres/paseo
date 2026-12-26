@@ -43,7 +43,7 @@ export type WorkspaceScreenState = ReturnType<typeof useWorkspaceScreenState>;
 export function useWorkspaceScreenState(isFocused: boolean) {
   const workspace = useWorkspaceRef();
   const { serverId, workspaceId, key: workspaceKey } = workspace;
-  const { commands, scripts, terminals: terminalQueue } = useWorkspaceScreenModel();
+  const { commands, pendingCreations } = useWorkspaceScreenModel();
   const isCompact = useIsCompactFormFactor();
 
   const layoutTabs = useWorkspaceLayoutTabs(workspaceKey);
@@ -79,7 +79,6 @@ export function useWorkspaceScreenState(isFocused: boolean) {
 
   const waitBeforeChatReads = useWaitBeforeChatReads(focusedPane);
 
-  const scriptOperations = useSyncExternalStore(scripts.subscribe, scripts.getSnapshot);
   const terminals = useWorkspaceTerminals({
     client,
     isConnected,
@@ -88,10 +87,12 @@ export function useWorkspaceScreenState(isFocused: boolean) {
     normalizedWorkspaceId: workspaceId,
     workspaceDirectory,
     workspaceScripts: getWorkspaceScripts(descriptor),
-    pendingScriptTerminalIds: scriptOperations.pendingTerminalIds,
     beforeRead: waitBeforeChatReads,
   });
-  const terminalCreate = useSyncExternalStore(terminalQueue.subscribe, terminalQueue.getSnapshot);
+  const { hasActivePendingTerminalCreate } = useSyncExternalStore(
+    pendingCreations.subscribe,
+    pendingCreations.getSnapshot,
+  );
 
   const { checkoutQuery, isCheckoutStatusLoading } = useWorkspaceCheckoutStatus({
     client,
@@ -148,7 +149,7 @@ export function useWorkspaceScreenState(isFocused: boolean) {
     gate,
     switchDestination: useWorkspaceSwitchDestination(serverId, workspaceId, isFocused),
     terminals,
-    isTerminalCreateActive: terminalCreate.tag !== "idle",
+    isTerminalCreateActive: hasActivePendingTerminalCreate,
     headerFields,
     hasPullRequest,
     showWorkspaceSetup,
