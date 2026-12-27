@@ -21,6 +21,12 @@ import {
   sidebarGroupStyles,
 } from "@/components/sidebar/sidebar-group-header";
 import { sectionActionSlot } from "@/components/sidebar/sidebar-metrics";
+import {
+  getSidebarBackdropStyle,
+  useSidebarSurface,
+  useSidebarSurfaceStyles,
+} from "@/components/sidebar-surface";
+import { getSidebarRowBackdrop } from "@/components/sidebar/sidebar-row-backdrop";
 import { SidebarSectionHeader } from "@/components/sidebar/sidebar-section-header";
 import { sidebarFindRowStyle, useSidebarFindRow } from "@/components/sidebar/sidebar-find";
 import { projectFindKey } from "@/components/sidebar/sidebar-find-rows";
@@ -275,6 +281,8 @@ function GroupHeaderWithMenu({
 }) {
   const [isHovered, setIsHovered] = useState(false);
   const [contextMenuOpen, setContextMenuOpen] = useState(false);
+  const sidebarSurface = useSidebarSurface();
+  const surfaceStyles = useSidebarSurfaceStyles();
   const localDaemonServerId = useLocalDaemonServerId();
   const projectPath = resolveProjectLocalPath(menu, localDaemonServerId);
   const settingsTarget = menu.hosts[0] ?? null;
@@ -334,15 +342,23 @@ function GroupHeaderWithMenu({
     [dragHandleProps, findRow],
   );
 
+  const restingBackdrop = getSidebarRowBackdrop({
+    surface: sidebarSurface,
+    isDragging,
+    selected: false,
+    isHovered,
+  });
+  const fillStyle =
+    restingBackdrop === sidebarSurface ? undefined : getSidebarBackdropStyle(restingBackdrop);
   const rowStyle = useMemo(
     () => [
       sidebarGroupStyles.header,
       styles.groupHeaderWithMenu,
       sidebarFindRowStyle(findRow),
       isDragging && styles.groupHeaderDragging,
-      isHovered && sidebarGroupStyles.headerHovered,
+      fillStyle,
     ],
-    [findRow, isDragging, isHovered],
+    [fillStyle, findRow, isDragging],
   );
   return (
     <ContextMenu open={contextMenuOpen} onOpenChange={handleContextMenuOpenChange}>
@@ -358,7 +374,7 @@ function GroupHeaderWithMenu({
           accessibilityRole="button"
           aria-expanded={!header.collapsed}
           style={rowStyle}
-          highlightStyle={sidebarGroupStyles.headerPressed}
+          highlightStyle={surfaceStyles.selected}
           onPressIn={interaction.handlePressIn}
           onTouchMove={interaction.handleTouchMove}
           onPressOut={interaction.handlePressOut}
@@ -408,6 +424,8 @@ function PlainGroupHeader({
   dragHandleProps?: DraggableListDragHandleProps;
 }) {
   const [isHovered, setIsHovered] = useState(false);
+  const sidebarSurface = useSidebarSurface();
+  const surfaceStyles = useSidebarSurfaceStyles();
 
   const interaction = useLongPressDragInteraction({
     drag,
@@ -452,14 +470,22 @@ function PlainGroupHeader({
     [dragHandleProps, findRow],
   );
 
+  const restingBackdrop = getSidebarRowBackdrop({
+    surface: sidebarSurface,
+    isDragging,
+    selected: false,
+    isHovered,
+  });
+  const fillStyle =
+    restingBackdrop === sidebarSurface ? undefined : getSidebarBackdropStyle(restingBackdrop);
   const rowStyle = useMemo(
     () => [
       sidebarGroupStyles.header,
       sidebarFindRowStyle(findRow),
       isDragging && styles.groupHeaderDragging,
-      isHovered && sidebarGroupStyles.headerHovered,
+      fillStyle,
     ],
-    [findRow, isDragging, isHovered],
+    [fillStyle, findRow, isDragging],
   );
   const hasExplicitLabel = header.label !== header.title;
   const accessibilityState = useMemo(
@@ -481,7 +507,7 @@ function PlainGroupHeader({
         accessibilityState={accessibilityState}
         aria-expanded={!header.collapsed}
         style={rowStyle}
-        highlightStyle={sidebarGroupStyles.headerPressed}
+        highlightStyle={surfaceStyles.selected}
         onPressIn={drag ? interaction.handlePressIn : undefined}
         onTouchMove={drag ? interaction.handleTouchMove : undefined}
         onPressOut={drag ? interaction.handlePressOut : undefined}
@@ -642,7 +668,6 @@ const styles = StyleSheet.create((theme) => ({
     justifyContent: "space-between",
   },
   groupHeaderDragging: {
-    backgroundColor: theme.colors.surfaceSidebarSelected,
     borderWidth: 1,
     borderColor: theme.colors.border,
     transform: [{ scale: 1.02 }],

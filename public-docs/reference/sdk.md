@@ -244,7 +244,11 @@ Listing needs the `workspace.read` permission. Importing needs `workspace.write`
 
 ### Timeline handle {#timeline-handle}
 
-`agent.timeline.refetch(options?)` fetches a page. Options are `direction`, `cursor`, `limit`, `projection`, `wholeTurns`, and `requestId`. `wholeTurns: true` extends a `tail` or `before` page back to the start of the oldest turn it reaches, so `{ direction: "tail", limit: 1, wholeTurns: true }` returns the latest turn. It requires `features.wholeTurnTimeline`; older hosts ignore it and return a page of `limit` items.
+`agent.timeline.refetch(options?)` fetches a single page. Options are `direction`, `cursor`, `limit`, `projection`, `wholeTurns`, `requestId`, `timeoutMs`, and `signal`. `wholeTurns: true` extends a `tail` or `before` page back to the start of the oldest turn it reaches, so `{ direction: "tail", limit: 1, wholeTurns: true }` returns the latest turn. It requires `features.wholeTurnTimeline`; older hosts ignore it and return a page of `limit` items.
+
+`agent.timeline.pages(options?)` returns an `AsyncIterable` that walks bounded pages one RPC at a time without issuing `limit: 0`. With no `cursor`, it starts at `"tail"` and walks backward through `"before"`; with a `cursor` and no `direction`, or with `direction: "after"`, it walks forward through `"after"`. Options are `direction`, `cursor`, `limit` (default `200`; must be a positive integer), `projection`, `wholeTurns` (backward walks only), `timeoutMs`, and `signal`. Iteration rejects if the host returns non-monotonic cursors, reports a reset, stale cursor, or gap, or changes epoch mid-walk.
+
+`agent.timeline.fetchAll(options?)` walks `pages()` backward from the tail and returns `{ agentId, agent, epoch, projection, entries, window, startCursor, endCursor, hasOlder, truncated, pageCount, totalCount? }` with `entries` in chronological order. Options are `pageSize` (default `200`), `maxEntries`, `projection`, `timeoutMs`, and `signal`. Avoid `fetchAll()` on long chats because it buffers entries in memory and issues one RPC per page; use `refetch()` for a recent window or `pages()` to stream and stop early.
 
 `agent.timeline.subscribe(handler)` establishes network demand for this agent and restores it after reconnect. Its unsubscribe function releases that demand; await `unsubscribe.ready` for initial daemon acknowledgement before starting work. Delivery is live-only. Reconnect emits a local `subscription_restored` event; request missed history explicitly with `refetch()`. A live replacement invalidates the previous epoch; a live rewind removes a range of entries and keeps the epoch. See the callback shapes, paging, and failure behavior in [Providers and events](/docs/sdk/providers-and-events#follow-timeline-events).
 
@@ -299,12 +303,37 @@ Events do not include history. After `subscription_restored`, call `list()` agai
 
 ## `client.projects` {#clientprojects}
 
-| Method               | Result                   | Behavior                                                                                       |
-| -------------------- | ------------------------ | ---------------------------------------------------------------------------------------------- |
-| `list(options?)`     | `PaseoProjectListResult` | Lists every registered project, including projects with no active workspaces.                  |
-| `subscribe(handler)` | Unsubscribe function     | Requests future project updates; unsubscribe releases demand. `list()` supplies initial state. |
+| Method                                    | Result                     | Behavior                                                                                       |
+| ----------------------------------------- | -------------------------- | ---------------------------------------------------------------------------------------------- |
+| `list(options?)`                          | `PaseoProjectListResult`   | Lists every registered project, including projects with no active workspaces.                  |
+| `subscribe(handler)`                      | Unsubscribe function       | Requests future project updates; unsubscribe releases demand. `list()` supplies initial state. |
+| `add(cwd, options?)`                      | `PaseoProject`             | Registers a directory on the host as a project.                                                |
+| `rename(projectId, customName, options?)` | `{ customName }`           | Sets a custom name. `null` returns to the name Paseo derives.                                  |
+| `remove(projectId, options?)`             | `PaseoProjectRemoveResult` | Removes the project and archives its workspaces.                                               |
 
 See [Providers and events](/docs/sdk/providers-and-events#follow-provider-catalog-changes) for explicit event observation and cleanup.
+
+```ts
+const project = await paseo.projects.add("/Users/me/dev/storefront");
+await paseo.projects.rename(project.projectId, "Storefront");
+
+const result = await paseo.projects.remove(project.projectId);
+if (result.status === "blocked") {
+  for (const { workspaceId, warnings } of result.blocked) {
+    console.warn(workspaceId, warnings.map((warning) => warning.message).join(" "));
+  }
+  console.warn("Already archived:", result.removedWorkspaceIds);
+}
+```
+
+`remove` takes `{ force?, requestId?, timeoutMs? }` and resolves to one of two results:
+
+- `{ status: "removed", removedWorkspaceIds }`.
+- `{ status: "blocked", blocked, removedWorkspaceIds }` when a workspace has warnings. The project is kept. `blocked` lists each workspace with its `PaseoArchiveWarning[]`, the same warnings as [workspace archive](#workspace-archive). `removedWorkspaceIds` is usually empty; a warning raised while the removal is under way leaves those workspaces archived.
+
+With `force: true`, Paseo skips the checks, including plugin checks, and removes the project. `remove` has no deadline unless `timeoutMs` is set.
+
+`add`, `rename`, and `remove` need the `workspace.manage` permission and accept `requestId` and `timeoutMs`.
 
 ## `client.workspaces` {#clientworkspaces}
 

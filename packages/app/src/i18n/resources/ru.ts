@@ -496,16 +496,24 @@ export const ru: TranslationResources = {
       noMicrophone: "Подключите микрофон и попробуйте снова.",
       permissionDenied: "Разрешите доступ к микрофону и попробуйте снова.",
       startFailed: "Не удалось начать диктовку. Попробуйте снова.",
-      paused: "Микрофон прерван. Ожидание возобновления…",
-      start: "Начать диктовку голосом",
       cancel: "Отменить диктовку",
+      discard: "Удалить запись",
       retry: "Повторить диктовку",
       attach: "Прикрепить запись",
       failed: "Диктовка не удалась: {{error}}",
       failedRetry: "Диктовка не удалась. Нажмите «Повторить».",
+      insert: "Вставить транскрипцию",
+      insertAndSend: "Вставить транскрипцию и отправить",
+      saveRecording: "Сохранить запись",
+      saveFailed: "Не удалось сохранить запись",
+      saveFailedReason: "Не удалось сохранить запись: {{reason}}",
+      transcriptionFailed: "Ошибка транскрипции",
+      transcriptionFailedReason: "Ошибка транскрипции: {{reason}}",
+      recordingInterrupted: "Запись прервана",
+      recordingPaused: "Запись приостановлена",
       empty: {
-        noAudio: "Звук не записан. Возможно, микрофон занят другим приложением?",
-        noTranscript: "Текст не получен. Нажмите «Повторить».",
+        noTranscript: "Речь не распознана",
+        noAudio: "Звук не записан",
       },
     },
     question: {
@@ -844,6 +852,8 @@ export const ru: TranslationResources = {
       fileUploaded: "Файл загружен",
       pasteFileFailed: "Не удалось вставить файл: {{reason}}",
       uploadingFile: "Загрузка файла…",
+      startFailedTitle: "Не удалось запустить терминал",
+      directoryUnavailable: "Каталог рабочего пространства не найден.",
     },
     sheet: {
       openAsTab: "Открыть во вкладке",
@@ -984,8 +994,6 @@ export const ru: TranslationResources = {
       toasts: {
         workspacePathUnavailable: "Путь к рабочему пространству пока недоступен.",
         branchNameUnavailable: "Имя ветки недоступно",
-        terminalQueued:
-          "Рабочее пространство подготавливается. Терминал откроется, когда оно будет готово...",
         workspacePathCopiedLabel: "Путь к рабочему пространству",
         branchNameCopiedLabel: "Имя ветки",
       },
@@ -2040,6 +2048,7 @@ export const ru: TranslationResources = {
     chooseModelForCommands: "Выберите модель, чтобы увидеть команды",
   },
   loadOlderHistory: {
+    action: "Загрузить ранее",
     failed: "Не удалось загрузить старую историю.",
   },
   imageAttachmentPicker: {
@@ -2122,7 +2131,7 @@ export const ru: TranslationResources = {
       npm: {
         install: "Установите Paseo на компьютер",
         start: "Запустите его",
-        getPairingLink: "Включите ретрансляцию, чтобы получить ссылку для сопряжения",
+        getPairingLink: "Включите ретрансляцию, чтобы получить ссылку-приглашение",
         getQrCode: "Включите ретрансляцию, чтобы получить QR-код",
       },
       docker: {
@@ -2258,17 +2267,28 @@ export const ru: TranslationResources = {
       confirmAction: "Выключить",
     },
     invite: {
-      title: "Подключить или пригласить",
-      addDeviceTitle: "Добавить устройство для {{name}}",
+      connectDeviceTitle: "Подключить другое устройство",
+      connectDeviceForTitle: "Подключить устройство для {{name}}",
+      inviteSomeoneTitle: "Пригласить человека",
       shareTitle: "Пригласить: {{name}}",
-      myDevice: "Моё устройство",
-      someoneElse: "Другой человек",
       name: "Имя",
       role: "Роль",
-      roleHint: "Владельцы могут приглашать людей и управлять доступом",
-      openRouteWarning:
-        "Управление доступом выключено. Любой, у кого есть этот адрес, сможет подключиться как владелец, пока вы не включите управление доступом.",
-      connection: "Подключение",
+      roleSummaryCollaborator: "Работает во всех проектах на этом хосте",
+      roleSummaryOwner: "Работает во всех проектах и управляет этим хостом",
+      roleHeadingCollaborator: "Что приложение разрешает участнику",
+      roleHeadingOwner: "Что приложение разрешает владельцу",
+      capabilityRunAgents:
+        "Запускать агентов, использовать терминалы и править файлы в любом проекте",
+      capabilitySeeChats: "Видеть все чаты, добавлять и удалять проекты",
+      capabilityHostSettingsCollaborator: "Менять настройки хоста или устанавливать плагины",
+      capabilityHostSettingsOwner: "Менять настройки хоста и устанавливать плагины",
+      capabilityManagePeopleCollaborator:
+        "Приглашать или удалять людей, или входить со второго устройства",
+      capabilityManagePeopleOwner:
+        "Приглашать или удалять людей и подключать дополнительные устройства",
+      capabilityHostUserStatement:
+        "Агенты и терминалы запускаются от имени пользователя самого хоста, а не участника. Они имеют доступ к файлам и командам этого пользователя, включая те, что меняют настройки хоста и права доступа.",
+      capabilityRemoveFirstOwner: "Удалить первого владельца этого хоста",
       direct: "Прямое",
       create: "Создать приглашение",
       creating: "Создание...",
@@ -2277,7 +2297,6 @@ export const ru: TranslationResources = {
       nameTooLong: "Не более {{max}} символов",
       relayOff: "Ретрансляция отключена на этом хосте",
       noAddress: "У этого хоста нет адреса для передачи",
-      connectionLost: "{{connection}} больше недоступно. Выберите другое подключение.",
       shareHint: "Отсканируйте это в Paseo или откройте ссылку",
       shareHintNamed: "{{name}} может отсканировать это в Paseo или открыть ссылку",
       shareHintAddress: "Отсканируйте это в Paseo или вставьте ссылку в «Добавить хост»",
@@ -2289,7 +2308,8 @@ export const ru: TranslationResources = {
       expired: "Срок приглашения истёк",
       createNew: "Создать новое приглашение",
       joined: "{{name}}: приглашение принято",
-      devicePaired: "Устройство подключено",
+      deviceSignedIn: "{{device}}: вход выполнен",
+      deviceSignedInFallback: "Вход с устройства выполнен",
       noLongerActive: "Приглашение больше не действует",
       createFailed: "Не удалось создать приглашение",
       noLink: "Адрес хоста изменился во время создания приглашения. Повторите попытку.",
@@ -2310,12 +2330,12 @@ export const ru: TranslationResources = {
       title: "Доступ",
       passwordLabel: "Пароль хоста",
       passwordOff: "Выключен",
-      passwordNotSetHint: "Подключиться может любой, у кого есть ссылка для сопряжения",
+      passwordNotSetHint: "Подключиться может любой, кому доступен этот хост",
       passwordOn: "Включён",
       passwordSetHint: "Требуется для удалённых подключений",
       passwordEnvHint: "Задан через PASEO_PASSWORD",
       yourAccountTitle: "Ваш аккаунт",
-      sharedTitle: "Общий доступ",
+      sharedTitle: "Люди",
       enableLabel: "Управление доступом",
       enableHint: "Для подключения устройства должны выполнить вход",
       enableWithPasswordHint: "Приглашайте людей на этот хост",
@@ -2334,10 +2354,13 @@ export const ru: TranslationResources = {
       online: "В сети",
       revoke: "Отозвать",
       signOut: "Завершить сеанс",
+      signingOut: "Завершение сеанса...",
       signOutTitle: "Завершить сеанс {{name}}",
       remove: "Удалить",
+      removing: "Удаление...",
       removeTitle: "Удалить {{name}}",
-      addDevice: "Добавить устройство",
+      connectAnotherDevice: "Подключить другое устройство",
+      inviteSomeone: "Пригласить человека",
       inviteExpiresMinutes: "Приглашение истекает через {{count}} мин",
       inviteExpiresHours: "Приглашение истекает через {{count}} ч",
       inviteExpiresDays: "Приглашение истекает через {{count}} д",
@@ -2354,6 +2377,8 @@ export const ru: TranslationResources = {
       changeBusy: "Другое изменение ещё сохраняется. Повторите попытку.",
       changeConnectionLost:
         "Соединение прервано. Paseo не удалось подтвердить, что изменение внесено.",
+      signOutError: "Не удалось завершить сеанс",
+      removeError: "Не удалось удалить",
       revokeError: "Не удалось отозвать",
     },
     accessControl: {
@@ -2421,8 +2446,7 @@ export const ru: TranslationResources = {
         removeKeepsAccessControlAndSignsIn:
           "Управление доступом остаётся включённым. Новым устройствам понадобится приглашение. Это устройство войдёт как {{name}}.",
       },
-      removeWarning:
-        "Любой, у кого есть ссылка для сопряжения или доступ к сети, сможет подключаться без пароля.",
+      removeWarning: "Любой, кому доступен этот хост, сможет подключаться без пароля.",
       disconnected: "Отключены до входа",
       fields: {
         current: "Текущий пароль",
@@ -2446,6 +2470,11 @@ export const ru: TranslationResources = {
         changedSignedOutOther: "Пароль изменён. Завершено других сеансов: {{count}}.",
         removed: "Пароль хоста удалён",
       },
+    },
+    offline: {
+      reconnecting: "Повторное подключение к хосту...",
+      hostOffline: "Хост не в сети",
+      unavailable: "Подключитесь к этому хосту, чтобы управлять устройствами",
     },
     connected: {
       title: "Устройства",
@@ -2489,13 +2518,13 @@ export const ru: TranslationResources = {
       mobile: "Мобильный",
       hub: "Hub",
       plugin: "Плагин",
-      client: "Клиент",
+      client: "Устройство",
       host: "Хост",
     },
     auth: {
       localMachine: "Локальная машина",
       password: "Пароль",
-      openAccess: "Открытый доступ",
+      openAccess: "Вход не требуется",
       hub: "Hub",
     },
     details: {
@@ -2542,8 +2571,8 @@ export const ru: TranslationResources = {
         "Этот хост требует способ входа, который не поддерживается этой версией Paseo.",
     },
     pairingRequired: {
-      title: "Требуется сопряжение",
-      description: "Повторно выполните сопряжение этого устройства с хостом для подключения.",
+      title: "Требуется приглашение",
+      description: "Попросите у владельца новое приглашение для подключения.",
     },
     inviteRequired: {
       title: "Требуется приглашение",
@@ -2585,7 +2614,7 @@ export const ru: TranslationResources = {
     shortStatus: {
       passwordRequired: "Требуется пароль",
       updateRequired: "Требуется обновление",
-      pairingRequired: "Требуется сопряжение",
+      pairingRequired: "Требуется приглашение",
       inviteRequired: "Требуется приглашение",
       accessRevoked: "Доступ отозван",
       refused: "Отклонено",
@@ -2659,7 +2688,7 @@ export const ru: TranslationResources = {
         description: "Зашифрованное подключение через ретранслятор.",
       },
       pasteLink: {
-        title: "Вставить ссылку для сопряжения",
+        title: "Вставить ссылку-приглашение",
         description: "Зашифрованное подключение через ретранслятор.",
       },
     },
@@ -2676,7 +2705,7 @@ export const ru: TranslationResources = {
       modes: {
         form: "Форма",
         uri: "URI",
-        uriOnlyLink: "Ссылки для сопряжения работают только как URI",
+        uriOnlyLink: "Ссылки-приглашения работают только как URI",
       },
       passwordVisibility: {
         show: "Показать пароль",
@@ -2711,7 +2740,7 @@ export const ru: TranslationResources = {
       helper: "Подключитесь к демону Paseo на удалённом хосте.",
       fields: {
         target: "Хост SSH",
-        password: "Пароль демона",
+        password: "Пароль хоста",
         optional: "Необязательно",
       },
       passwordVisibility: {
@@ -2730,23 +2759,23 @@ export const ru: TranslationResources = {
       },
     },
     link: {
-      title: "Вставить ссылку для сопряжения",
-      helper: "Вставьте ссылку на сопряжение с вашего сервера.",
-      label: "Ссылка на сопряжение",
+      title: "Вставить ссылку-приглашение",
+      helper: "Вставьте ссылку-приглашение от вашего хоста.",
+      label: "Ссылка-приглашение",
       errors: {
-        required: "Вставьте ссылку для сопряжения (.../#offer=...)",
+        required: "Вставьте ссылку-приглашение (.../#offer=...)",
         missingOffer: "Ссылка должна содержать #offer=...",
         emptyOffer: "Параметр #offer не содержит данных.",
-        invalid: "Неверная ссылка для сопряжения",
-        unableToPair: "Не удалось выполнить сопряжение с хостом",
+        invalid: "Неверная ссылка-приглашение",
+        unableToPair: "Не удалось подключиться к хосту",
       },
       alert: {
-        failedTitle: "Сопряжение не удалось",
+        failedTitle: "Ошибка подключения",
       },
       actions: {
         cancel: "Отмена",
         pair: "Подключить",
-        pairing: "Сопряжение...",
+        pairing: "Подключение...",
       },
     },
     scan: {
@@ -2756,20 +2785,18 @@ export const ru: TranslationResources = {
         "Сканирование QR-кодов не поддерживается в веб-сборке. Используйте «Вставить ссылку».",
       backToSettings: "Вернуться к настройкам",
       cameraPermissionTitle: "Разрешение камеры",
-      cameraPermissionBody:
-        "Разрешите доступ к камере, чтобы отсканировать QR-код для сопряжения с вашим демоном.",
+      cameraPermissionBody: "Разрешите доступ к камере, чтобы отсканировать QR-код вашего хоста.",
       grantPermission: "Предоставить разрешение",
-      unableToPair: "Не удалось выполнить сопряжение с хостом",
+      unableToPair: "Не удалось подключиться к хосту",
       errorTitle: "Ошибка",
     },
     device: {
-      loadingOffer: "Загрузка данных для сопряжения...",
-      failedToLoadOffer: "Не удалось загрузить данные для сопряжения.",
-      relayDisabled:
-        "Ретранслятор не включён. Включите его, чтобы выполнить сопряжение устройства.",
+      loadingOffer: "Загрузка ссылки для подключения...",
+      failedToLoadOffer: "Не удалось загрузить ссылку для подключения.",
+      relayDisabled: "Ретранслятор не включён. Включите его, чтобы подключить устройство.",
       enableTitle: "Включить ретранслятор?",
       enableDescription:
-        "Ретранслятор позволяет этому устройству подключаться откуда угодно. Трафик сопряжения защищён сквозным шифрованием.",
+        "Ретранслятор позволяет этому устройству подключаться откуда угодно. Трафик защищён сквозным шифрованием.",
       relayDocs: "Как работает ретранслятор",
       relayDocsAccessibility: "Узнать, как работает ретранслятор Paseo",
       enableRelay: "Включить ретранслятор",
@@ -2780,14 +2807,14 @@ export const ru: TranslationResources = {
       tailscaleDocs: "Настроить Tailscale",
       tailscaleDocsAccessibility: "Узнать, как подключиться через Tailscale",
       updateRequired: "Обновите хост, чтобы включить ретранслятор из Paseo Desktop.",
-      unavailable: "Данные для сопряжения недоступны.",
+      unavailable: "Ссылка для подключения недоступна.",
       hint: "Отсканируйте этот QR-код с помощью Paseo на телефоне или скопируйте ссылку ниже.",
       securityWarning:
-        "Обращайтесь с этой ссылкой для сопряжения как с паролем. Любой, у кого она есть, может получить доступ к этому демону.",
+        "Обращайтесь с этой ссылкой как с паролем. Любой, у кого она есть, может получить доступ к этому хосту.",
       passwordProtected:
         "Требуется пароль. Устройства, сканирующие этот код, должны будут ввести пароль этого хоста.",
       qrUnavailable: "QR-код недоступен.",
-      qrAccessibility: "QR-код сопряжения",
+      qrAccessibility: "QR-код подключения",
       retry: "Повторить попытку",
       copy: "Копировать",
       copied: "Скопировано",
@@ -2951,6 +2978,7 @@ export const ru: TranslationResources = {
   },
   turnSummary: {
     details: "Показать подробности хода",
+    partial: "Частично",
     sentBy: "Отправлено агентом {{name}}",
     showMore: "Показать больше",
     showLess: "Свернуть",
@@ -3324,6 +3352,7 @@ export const ru: TranslationResources = {
       providers: {
         local: "Локально",
         openai: "OpenAI",
+        openaiCompatible: "Совместимый с OpenAI",
       },
       voice: "Голос",
       save: "Сохранить",
@@ -3343,6 +3372,7 @@ export const ru: TranslationResources = {
         title: "Диктовка",
         enabled: "Диктовка",
         enabledHint: "Говорите в поле сообщения вместо набора текста",
+        muteAudio: "Отключать звук во время диктовки",
       },
       voiceMode: {
         title: "Голосовой режим",
@@ -3353,12 +3383,31 @@ export const ru: TranslationResources = {
       openai: {
         apiKey: "API-ключ",
         apiKeyHint: "Хранится на хосте и больше не показывается.",
+        apiKeyOptionalHint: "Необязательно. Хранится на хосте и больше не показывается.",
         keyPlaceholder: "sk-...",
+        optionalKeyPlaceholder: "Необязательно",
         savedKeyPlaceholder: "Сохранён",
+        clearKey: "Очистить",
+        keepKey: "Оставить",
+        keyWillBeCleared: "Сохранённый ключ будет удалён при сохранении.",
+        keyClearedForNewHost: "Сохранённый ключ будет удалён для нового сервера.",
+        modelSearchPlaceholder: "Поиск или ввод ID модели...",
+        voiceSearchPlaceholder: "Поиск или ввод ID голоса...",
+        customValuePrefix: "Использовать",
         missingKey: "Нет API-ключа",
         baseUrl: "Базовый URL",
         baseUrlHint:
           "Для серверов, совместимых с OpenAI. Оставьте пустым, чтобы использовать OpenAI.",
+        ttsBaseUrlHint: "URL вашего сервера синтеза речи, совместимого с OpenAI.",
+        ttsBaseUrlRequiredHint: "Обязательно",
+        ttsBaseUrlRequiredError: "Введите URL сервера, совместимого с OpenAI.",
+        ttsBaseUrlDiscontinuedError:
+          "Облачный эндпоинт синтеза речи OpenAI отключён. Введите URL другого сервера.",
+        ttsBaseUrlInvalidError: "Введите корректный URL сервера HTTP или HTTPS.",
+        ttsDiscontinued:
+          "OpenAI прекратила работу синтеза речи 6 января 2027 года. Переключитесь на локальный режим или введите URL сервера, совместимого с OpenAI.",
+        ttsDiscontinuedShort: "Отключено 6 янв 2027",
+        ttsServerUrlRequiredSummary: "Требуется URL сервера",
       },
       models: {
         loading: "Загрузка моделей...",
@@ -4028,6 +4077,7 @@ export const ru: TranslationResources = {
       },
       agentProfiles: {
         sectionTitle: "Профили агентов",
+        backToProfiles: "Назад к профилям агентов",
         sectionDescription:
           "Сохраняйте настройки агентов, чтобы быстро выбирать их и позволять агентам использовать их при делегировании задач",
         unavailable: "Подключитесь к этому хосту, чтобы управлять профилями агентов",
@@ -4077,8 +4127,6 @@ export const ru: TranslationResources = {
         moveToTop: "В начало списка",
         profileActions: "Действия для {{name}}",
         reorderProfile: "Изменить порядок {{name}}",
-        previousProfile: "Предыдущий профиль",
-        nextProfile: "Следующий профиль",
         chooseModelPlaceholder: "Выберите модель",
         searchModelsPlaceholder: "Поиск моделей",
         chooseModelSubtitle: "Выберите модель",
@@ -4211,14 +4259,19 @@ export const ru: TranslationResources = {
       },
       providerDetails: "Сведения о провайдере {{name}}",
       enableProvider: "Включить {{name}}",
+      reorderProvider: "Изменить порядок {{name}}",
       unavailable: "Подключитесь к этому хосту, чтобы увидеть провайдеров",
       loading: "Загрузка...",
       addErrorTitle: "Не удалось добавить провайдера",
       updateErrorTitle: "Не удалось обновить провайдера",
       instance: {
-        saveField: "Сохранить {{label}}",
         clear: "Очистить",
         clearField: "Очистить {{label}}",
+        undo: "Отменить",
+        undoClearField: "Отменить очистку {{label}}",
+        discardTitle: "Отменить изменения?",
+        discardMessage: "У этого провайдера есть несохранённые изменения.",
+        discardConfirm: "Отменить",
         notSet: "Не задано",
         settings: "Настройки",
         name: "Название",
@@ -4244,7 +4297,6 @@ export const ru: TranslationResources = {
         create: "Создать",
         advanced: "Дополнительно",
         launchCommand: "Команда запуска",
-        defaultValue: "По умолчанию",
         environment: "Переменные окружения",
         variables: {
           add: "Добавить переменную",
@@ -4267,6 +4319,8 @@ export const ru: TranslationResources = {
         rename: "Переименовать",
         renameNamed: "Переименовать {{name}}",
         editCommand: "Изменить команду",
+        enable: "Включить",
+        disable: "Отключить",
       },
       remove: {
         confirmTitle: "Удалить {{name}}?",

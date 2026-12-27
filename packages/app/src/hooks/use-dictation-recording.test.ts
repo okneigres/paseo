@@ -8,22 +8,22 @@ import { parsePcm16Wav } from "@/utils/pcm16-wav";
 
 const start = vi.fn(async () => undefined);
 const stop = vi.fn(async () => undefined);
-let capture: { onPcmSegment: (segment: string) => void } | null = null;
+let capture: { onPcmSegment: (segment: Uint8Array) => void } | null = null;
 
 vi.mock("@/hooks/use-dictation-audio-source", () => ({
-  useDictationAudioSource: (options: { onPcmSegment: (segment: string) => void }) => {
+  useDictationAudioSource: (options: { onPcmSegment: (segment: Uint8Array) => void }) => {
     capture = options;
-    return { start, stop, volume: 0.5 };
+    return { start, stop, volume: 0.5, isPaused: false };
   },
 }));
 
 import { useDictationRecording } from "./use-dictation-recording";
 
-/** The audio source hands over base64 of little-endian 16-bit PCM. */
-function segment(samples: number[]): string {
+/** The audio source hands over little-endian 16-bit PCM bytes. */
+function segment(samples: number[]): Uint8Array {
   const bytes = Buffer.alloc(samples.length * 2);
   samples.forEach((value, index) => bytes.writeInt16LE(value, index * 2));
-  return bytes.toString("base64");
+  return new Uint8Array(bytes);
 }
 
 describe("useDictationRecording", () => {

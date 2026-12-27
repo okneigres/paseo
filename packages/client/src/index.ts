@@ -61,6 +61,18 @@ export type {
   PaseoRecentProviderSessionsOptions,
   PaseoRecentProviderSessionsResult,
 } from "./agent-import/index.js";
+import { createProjectActions, type PaseoProjectActions } from "./projects/index.js";
+export type {
+  PaseoProject,
+  PaseoProjectActions,
+  PaseoProjectListOptions,
+  PaseoProjectListResult,
+  PaseoProjectRemoveBlockedWorkspace,
+  PaseoProjectRemoveOptions,
+  PaseoProjectRemoveResult,
+  PaseoProjectUpdate,
+  PaseoProjectUpdateHandler,
+} from "./projects/index.js";
 import { createUsageActions, type PaseoUsageActions } from "./usage/index.js";
 export type {
   PaseoUsageActions,
@@ -121,6 +133,18 @@ import {
   type OwnedSubscription,
 } from "./connection/index.js";
 import { subscribeTimeline } from "./timeline-subscription/index.js";
+import {
+  fetchAllAgentTimeline,
+  iterateAgentTimelinePages,
+  type PaseoAgentTimelineFetchAllOptions,
+  type PaseoAgentTimelineFetchAllResult,
+  type PaseoAgentTimelinePagesOptions,
+} from "./timeline-paging/index.js";
+export type {
+  PaseoAgentTimelineFetchAllOptions,
+  PaseoAgentTimelineFetchAllResult,
+  PaseoAgentTimelinePagesOptions,
+};
 export type { OwnedSubscription, SubscriptionObserver } from "./connection/index.js";
 import type { DaemonClientConfig } from "./daemon-client.js";
 export type { FrameCodec } from "@getpaseo/protocol/frame-transport";
@@ -144,15 +168,12 @@ import type {
   ProviderControlsListRequestMessage,
   ProviderControlsListResponseMessage,
   ListProviderModelsResponseMessage,
-  ProjectListRequestMessage,
-  ProjectListResponseMessage,
   ListProviderModesResponseMessage,
   MutableDaemonConfig,
   MutableDaemonConfigPatch,
   ProviderDiagnosticResponseMessage,
   ProviderUsageListResponseMessage,
   ProjectPlacementPayload,
-  WorkspaceProjectDescriptorPayload,
   RefreshProvidersSnapshotResponseMessage,
   SessionOutboundMessage,
   WorkspaceDescriptorPayload,
@@ -185,6 +206,7 @@ export type { PaseoRequestOptions };
 export {
   AgentProviderSwitchError,
   DaemonRpcError,
+  DictationStreamError,
   HostFeatureUnsupportedError,
   buildDeviceAuthTranscript,
   createMemoryDeviceKeyStore,
@@ -198,7 +220,9 @@ export {
   type AccessSessionEvictTarget,
   type DeviceKeypair,
   type DeviceKeyStore,
+  type DictationStreamErrorOptions,
   type PerDaemonDeviceKeys,
+  type StartDictationStreamOptions,
 } from "./daemon-client.js";
 export type {
   AccessAccountAvatarGetResponse,
@@ -232,6 +256,7 @@ export {
   ARCHIVE_HEAD_LIMIT,
   ArchivedAgentHead,
   ArchivedWorkspaceHead,
+  LiveHeartbeatCollection,
 } from "@getpaseo/protocol/sync/resources";
 export type {
   SyncCollectionDescriptor,
@@ -242,7 +267,13 @@ export type {
   SyncUpdatePayload,
 } from "@getpaseo/protocol/sync/descriptor";
 export {
+  type CollectionReducer,
   type CollectionState,
+  createCollectionReducer,
+  decodePersistedSyncState,
+  encodePersistedSyncState,
+  formatSyncPartitionKey,
+  parseSyncPartitionKey,
   type PersistedSyncState,
   type SyncBackoff,
   type SyncOptimisticHandle,
@@ -289,6 +320,7 @@ import type {
   AgentForkContextPayload,
   FetchAgentTimelineCursor,
   FetchAgentTimelineDirection,
+  FetchAgentTimelineOptions,
   FetchAgentTimelinePayload,
   FetchAgentTimelineProjection,
   SendMessageOptions,
@@ -349,17 +381,6 @@ export interface PaseoClientConfig {
 export type PaseoWorkspace = WorkspaceDescriptorPayload;
 export type PaseoAgent = AgentSnapshotPayload;
 export type PaseoAgentListOptions = FetchAgentsOptions;
-export type PaseoProject = WorkspaceProjectDescriptorPayload;
-export type PaseoProjectListOptions = Omit<ProjectListRequestMessage, "type" | "requestId"> & {
-  requestId?: string;
-};
-export type PaseoProjectListResult = ProjectListResponseMessage["payload"];
-export type PaseoProjectUpdate = Extract<
-  SessionOutboundMessage,
-  { type: "project.update" }
->["payload"];
-export type PaseoProjectUpdateHandler = (update: PaseoProjectUpdate) => void;
-
 export interface PaseoAgentListResult {
   subscription?: OwnedSubscription<PaseoAgentListResult>;
   requestId: string;
@@ -474,11 +495,6 @@ export interface PaseoWorkspaceHandle {
   subscribe(handler: (update: PaseoWorkspaceUpdate) => void): () => void;
 }
 
-export interface PaseoProjectActions {
-  list(options?: PaseoProjectListOptions): Promise<PaseoProjectListResult>;
-  subscribe(handler: PaseoProjectUpdateHandler): () => void;
-}
-
 export interface PaseoWorkspaceActions {
   /** The host's catalog of workspace labels. */
   readonly labels: PaseoWorkspaceLabelActions;
@@ -586,6 +602,8 @@ export interface PaseoAgentTimelineRefetchOptions {
   requestId?: string;
   /** How long to wait for the host to answer. */
   timeoutMs?: number;
+  /** Cancels the request if aborted before the host answers. */
+  signal?: AbortSignal;
 }
 
 export interface PaseoAgentTimelineSearchOptions extends PaseoRequestOptions {
@@ -758,6 +776,21 @@ export interface PaseoAgentTimelineHandle {
    * that value.
    */
   refetch(options?: PaseoAgentTimelineRefetchOptions): Promise<FetchAgentTimelinePayload>;
+  /**
+   * Walks bounded timeline pages one RPC at a time (`tail` -> `before`, or `after` when starting
+   * forward from a cursor). Validates monotonic cursors, honors `signal`, rejects if history resets
+   * or changes epoch mid-walk, and never issues `limit: 0`.
+   */
+  pages(options?: PaseoAgentTimelinePagesOptions): AsyncIterable<FetchAgentTimelinePayload>;
+  /**
+   * Fetches timeline history into memory in chronological order by walking bounded `pages()` RPCs.
+   * Never issues an unbounded `limit: 0` request.
+   *
+   * Avoid on long chats: buffering an entire history uses memory proportional to chat length and
+   * issues many round trips. Prefer `refetch()` for a single recent window or `pages()` to stream
+   * and stop early. Pass `maxEntries` and `signal` when you must bound work.
+   */
+  fetchAll(options?: PaseoAgentTimelineFetchAllOptions): Promise<PaseoAgentTimelineFetchAllResult>;
   /**
    * Delivers live events only. After reconnect, subscription_restored precedes
    * subsequent updates. History may have been missed; use refetch() to request
@@ -1389,14 +1422,7 @@ export function createPaseoApi(
     }),
     observeEvents,
     terminals,
-    projects: {
-      list: (options) => daemonClient.listProjects(options),
-      subscribe: (handler) => {
-        return subscribeEvent("project.update", (message) => {
-          if (message.type === "project.update") handler(message.payload);
-        });
-      },
-    },
+    projects: createProjectActions({ client: daemonClient, subscribeEvent }),
     workspaces: {
       labels: createWorkspaceLabelActions({ client: daemonClient, own }),
       listArchived: (options) => listArchivedWorkspaces(daemonClient, options),
@@ -1733,6 +1759,14 @@ function createAgentHandleFactory(
       }
     };
 
+    const fetchTimelinePageWithSnapshot = async (options: FetchAgentTimelineOptions = {}) => {
+      const result = await daemonClient.fetchAgentTimeline(id, options);
+      if (result.agent) {
+        current = result.agent;
+      }
+      return result;
+    };
+
     let serverId = daemonClient.getLastServerInfoMessage()?.serverId;
     const handle: PaseoAgentHandle = {
       id,
@@ -1743,16 +1777,13 @@ function createAgentHandleFactory(
       },
       timeline: {
         append: (item) => daemonClient.appendAgentTimelineItem(id, item),
-        refetch: async ({ requestId, timeoutMs, ...options } = {}) => {
-          const result = await daemonClient.fetchAgentTimeline(id, {
+        refetch: ({ requestId, timeoutMs, ...options } = {}) =>
+          fetchTimelinePageWithSnapshot({
             ...options,
             ...toRequestOptions({ requestId, timeoutMs }),
-          });
-          if (result.agent) {
-            current = result.agent;
-          }
-          return result;
-        },
+          }),
+        pages: (options) => iterateAgentTimelinePages(fetchTimelinePageWithSnapshot, options),
+        fetchAll: (options) => fetchAllAgentTimeline(fetchTimelinePageWithSnapshot, options),
         subscribe: (handler) =>
           subscribeAgentTimeline(id, (message) => {
             switch (message.type) {
@@ -1830,8 +1861,8 @@ function createAgentHandleFactory(
           let lastReportedError: Error | null = null;
           const deliver = () => {
             const snapshot = store.getSnapshot();
-            if (snapshot.status === "error") {
-              if (snapshot.error && snapshot.error !== lastReportedError) {
+            if (snapshot.error) {
+              if (snapshot.error !== lastReportedError) {
                 lastReportedError = snapshot.error;
                 if (options?.onError) options.onError(snapshot.error);
                 else console.error("Agent queue subscription failed", snapshot.error);

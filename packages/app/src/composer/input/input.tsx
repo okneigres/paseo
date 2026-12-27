@@ -24,6 +24,7 @@ import {
   useImperativeHandle,
   useMemo,
   forwardRef,
+  memo,
 } from "react";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import { useTranslation } from "react-i18next";
@@ -83,11 +84,12 @@ import {
 import { useIosHardwareKeyboardSubmit } from "@/hooks/use-ios-hardware-keyboard-submit";
 import { formatShortcut, type ShortcutKey } from "@/utils/format-shortcut";
 import { getShortcutOs } from "@/utils/shortcut-platform";
-import { getIsElectron, isNative, isWeb } from "@/constants/platform";
+import { getIsElectron, isWeb } from "@/constants/platform";
 import { composerMinInputHeight } from "@/constants/presentation";
 import { supportsTouchHaptics } from "@/constants/touch-timing";
 import { useIsCompactFormFactor } from "@/constants/layout";
 import { useComposerKeyboardScope } from "@/composer/keyboard-scope";
+import { applyOrDeferLayoutUpdate, useLayoutCommitDeferral } from "@/utils/layout-commit-deferral";
 import { RenderProfile } from "@/utils/render-profiler";
 import { ComposerInputPresentation } from "./presentation";
 import { resolveComposerInputMode, type ComposerInputMode } from "@/composer/input-mode";
@@ -118,7 +120,6 @@ import {
   resolveComposerSurfacePresentation,
   resolveComposerSurfaceText,
   resolvePromptResetKey,
-  shouldResetPromptInput,
   resolveMessageInputEnterAction,
   resolveRetainedSelection,
   resolveShouldSubmitOnEnter,
@@ -178,7 +179,8 @@ export interface MessageInputProps {
   preserveTextOnSubmit?: boolean;
   attachments: ComposerAttachment[];
   cwd: string;
-  attachmentMenuItems: AttachmentMenuItem[];
+  /** Builds attachment menu items lazily when the menu opens. */
+  getAttachmentMenuItems: () => AttachmentMenuItem[];
   onAttachButtonRef?: (node: View | null) => void;
   onAddImages?: (images: ImageAttachment[]) => void;
   onPasteFiles?: (files: File[]) => void;
@@ -186,7 +188,7 @@ export interface MessageInputProps {
   /** Receives the WAV recorded by the dictation button so the composer can attach it. */
   onAttachRecording?: (recording: DictationRecording) => void;
   client: DaemonClient | null;
-  /** Dictation start gate from host runtime (socket connected + directory ready). */
+  /** Whether dictation is allowed by host config (false only when explicitly disabled). */
   isReadyForDictation?: boolean;
   placeholder?: string;
   autoFocus?: boolean;
@@ -209,6 +211,7 @@ export interface MessageInputProps {
    *  lives only in DEFAULT_CLIENT_SETTINGS. */
   defaultSendBehavior: "interrupt" | "steer" | "queue";
   sendShortcut: SendShortcut;
+  muteAudioWhileDictating: boolean;
   /** Callback for queue button when agent is running */
   onQueue?: (payload: MessagePayload) => void;
   /** Optional handler used when submit button is in loading state. */
@@ -276,10 +279,11 @@ function AttachButtonIcon({
   );
 }
 
-function AttachmentMenuList({ items }: { items: AttachmentMenuItem[] }) {
+function AttachmentMenuList({ getItems }: { getItems: () => AttachmentMenuItem[] }) {
+  const resolvedItems = getItems();
   return (
     <>
-      {items.map((item) => (
+      {resolvedItems.map((item) => (
         <DropdownMenuItem
           key={item.id}
           testID={`message-input-attachment-menu-item-${item.id}`}
@@ -294,13 +298,13 @@ function AttachmentMenuList({ items }: { items: AttachmentMenuItem[] }) {
   );
 }
 
-function AttachmentDropdown({
+const AttachmentDropdown = memo(function AttachmentDropdown({
   visible,
   isConnected,
   disabled,
   attachButtonStyle,
   renderAttachButtonIcon,
-  attachmentMenuItems,
+  getAttachmentMenuItems,
   addAttachmentLabel,
 }: {
   visible: boolean;
@@ -308,7 +312,7 @@ function AttachmentDropdown({
   disabled: boolean;
   attachButtonStyle: React.ComponentProps<typeof DropdownMenuTrigger>["style"];
   renderAttachButtonIcon: (input: { hovered?: boolean }) => React.ReactElement;
-  attachmentMenuItems: AttachmentMenuItem[];
+  getAttachmentMenuItems: () => AttachmentMenuItem[];
   addAttachmentLabel: string;
 }) {
   const isButtonDisabled = !isConnected || disabled;
@@ -339,11 +343,11 @@ function AttachmentDropdown({
         testID="message-input-attachment-menu"
         sheetTitle={addAttachmentLabel}
       >
-        <AttachmentMenuList items={attachmentMenuItems} />
+        <AttachmentMenuList getItems={getAttachmentMenuItems} />
       </DropdownMenuContent>
     </DropdownMenu>
   );
-}
+});
 
 function VoiceButtonIcon({
   hovered,
@@ -486,6 +490,7 @@ function handleDesktopKeyPressImpl(event: PromptKeyEvent, ctx: DesktopKeyPressCo
 }
 
 interface ComposerPasteArgs {
+  documentKey: string;
   isConnected: boolean;
   isSubmitLoading: boolean;
   disabled: boolean;
@@ -515,6 +520,7 @@ function splitPastedFiles(files: PromptPaste["files"]): {
  */
 function useComposerPaste(args: ComposerPasteArgs): (paste: PromptPaste) => string | null {
   const {
+    documentKey,
     isConnected,
     isSubmitLoading,
     disabled,
@@ -531,7 +537,7 @@ function useComposerPaste(args: ComposerPasteArgs): (paste: PromptPaste) => stri
     () => () => {
       pasteGenerationRef.current += 1;
     },
-    [disabled, isConnected, isDictating, isRealtimeVoiceForCurrentAgent, onAddImages],
+    [disabled, documentKey, isConnected, isDictating, isRealtimeVoiceForCurrentAgent, onAddImages],
   );
 
   return useCallback(
@@ -792,7 +798,7 @@ function ComposerTextSurface(props: ComposerTextSurfaceProps): React.ReactElemen
   );
 }
 
-function VoiceButtonTooltip({
+const VoiceButtonTooltip = memo(function VoiceButtonTooltip({
   visible,
   onVoicePress,
   isDictationStartEnabled,
@@ -833,7 +839,7 @@ function VoiceButtonTooltip({
       </TooltipContent>
     </Tooltip>
   );
-}
+});
 
 function SendButtonTooltip({
   shouldShow,
@@ -922,21 +928,27 @@ function resolvePrimaryActionKind(input: {
   return input.offersVoiceMode ? "voiceMode" : "none";
 }
 
-function PrimaryAction({
-  kind,
-  activeActionContent,
-  voiceModeContent,
-  ...sendButtonProps
-}: {
-  kind: PrimaryActionKind;
-  activeActionContent: React.ReactNode;
-  voiceModeContent: React.ReactNode;
-} & React.ComponentProps<typeof SendButtonTooltip>) {
+function resolvePrimaryActionSlotContent(
+  kind: PrimaryActionKind,
+  activeActionContent: React.ReactNode,
+  voiceModeContent: React.ReactNode,
+): React.ReactNode {
   if (kind === "active") return activeActionContent;
   if (kind === "voiceMode") return voiceModeContent;
-  if (kind === "send") return <SendButtonTooltip {...sendButtonProps} />;
   return null;
 }
+
+const PrimaryAction = memo(function PrimaryAction({
+  isSend,
+  slotContent,
+  ...sendButtonProps
+}: {
+  isSend: boolean;
+  slotContent: React.ReactNode;
+} & React.ComponentProps<typeof SendButtonTooltip>) {
+  if (isSend) return <SendButtonTooltip {...sendButtonProps} />;
+  return slotContent;
+});
 interface ToggleRealtimeVoiceContext {
   voice:
     | {
@@ -1087,10 +1099,9 @@ function computeShouldShowDictationOverlay(
 
 function computeIsDictationStartEnabled(
   isReadyForDictation: boolean | undefined,
-  isConnected: boolean,
   disabled: boolean,
 ): boolean {
-  return (isReadyForDictation ?? isConnected) && !disabled;
+  return isReadyForDictation !== false && !disabled;
 }
 
 function resolveMaxInputHeight(windowHeight: number, compact: boolean): number {
@@ -1137,7 +1148,7 @@ interface ResolvedMessageInputProps {
   preserveTextOnSubmit: boolean;
   attachments: ComposerAttachment[];
   cwd: string;
-  attachmentMenuItems: AttachmentMenuItem[];
+  getAttachmentMenuItems: () => AttachmentMenuItem[];
   onAttachButtonRef: ((node: View | null) => void) | undefined;
   onAddImages: ((images: ImageAttachment[]) => void) | undefined;
   onPasteFiles: ((files: File[]) => void) | undefined;
@@ -1158,6 +1169,7 @@ interface ResolvedMessageInputProps {
   isAgentRunning: boolean;
   defaultSendBehavior: "interrupt" | "steer" | "queue";
   sendShortcut: SendShortcut;
+  muteAudioWhileDictating: boolean;
   onQueue: ((payload: MessagePayload) => void) | undefined;
   onSubmitLoadingPress: (() => void) | undefined;
   onKeyPressCallback: ((event: ComposerKeyPressEvent) => boolean) | undefined;
@@ -1188,7 +1200,7 @@ function resolveMessageInputProps(props: MessageInputProps): ResolvedMessageInpu
     preserveTextOnSubmit: props.preserveTextOnSubmit ?? false,
     attachments: props.attachments,
     cwd: props.cwd,
-    attachmentMenuItems: props.attachmentMenuItems,
+    getAttachmentMenuItems: props.getAttachmentMenuItems,
     onAttachButtonRef: props.onAttachButtonRef,
     onAddImages: props.onAddImages,
     onPasteFiles: props.onPasteFiles,
@@ -1209,6 +1221,7 @@ function resolveMessageInputProps(props: MessageInputProps): ResolvedMessageInpu
     isAgentRunning: props.isAgentRunning ?? false,
     defaultSendBehavior: props.defaultSendBehavior,
     sendShortcut: props.sendShortcut,
+    muteAudioWhileDictating: props.muteAudioWhileDictating,
     onQueue: props.onQueue,
     onSubmitLoadingPress: props.onSubmitLoadingPress,
     onKeyPressCallback: props.onKeyPress,
@@ -1273,7 +1286,7 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
       preserveTextOnSubmit,
       attachments,
       cwd,
-      attachmentMenuItems,
+      getAttachmentMenuItems,
       onAttachButtonRef,
       onAddImages,
       onPasteFiles,
@@ -1294,6 +1307,7 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
       isAgentRunning,
       defaultSendBehavior,
       sendShortcut,
+      muteAudioWhileDictating,
       onQueue,
       onSubmitLoadingPress,
       onKeyPressCallback,
@@ -1324,13 +1338,29 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
     const voiceMuteToggleKeys = useShortcutKeys("paseo/message-input.voice-mute-toggle");
     const dictationToggleKeys = useShortcutKeys("paseo/message-input.dictation-toggle");
     const focusInputKeys = useShortcutKeys("paseo/message-input.focus");
-    const [isInputFocused, setIsInputFocused] = useState(false);
+    const layoutDeferral = useLayoutCommitDeferral();
+    const [isInputFocused, setSessionInputFocused] = useKeyedState(editingSession, false);
     useKeyboardFocusSurface("message-input", isInputFocused && isPaneFocused);
     // Web text is DOM-owned between deferred draft publications. The action button only needs
     // this boundary, so publish empty/non-empty transitions without rerendering for every key.
     const initialHasLiveText = value.trim().length > 0;
-    const [hasLiveText, setHasLiveText] = useState(initialHasLiveText);
-    const hasLiveTextRef = useRef(initialHasLiveText);
+    const [liveTextPresence, setLiveTextPresence] = useState(() => ({
+      replacementKey: textReplacement.key,
+      hasLiveText: initialHasLiveText,
+    }));
+    const replacementHasLiveText = textReplacement.text.trim().length > 0;
+    if (liveTextPresence.replacementKey !== textReplacement.key) {
+      setLiveTextPresence({
+        replacementKey: textReplacement.key,
+        hasLiveText: replacementHasLiveText,
+      });
+    }
+    const hasLiveText =
+      liveTextPresence.replacementKey === textReplacement.key
+        ? liveTextPresence.hasLiveText
+        : replacementHasLiveText;
+    const hasLiveTextRef = useRef(hasLiveText);
+    hasLiveTextRef.current = hasLiveText;
     const rootRef = useRef<View | null>(null);
     const inputWrapperRef = useRef<View | null>(null);
     const textInputRef = useRef<PromptEditorHandle | null>(null);
@@ -1350,7 +1380,11 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
       const nextHasLiveText = text.trim().length > 0;
       if (hasLiveTextRef.current === nextHasLiveText) return;
       hasLiveTextRef.current = nextHasLiveText;
-      setHasLiveText(nextHasLiveText);
+      setLiveTextPresence((current) =>
+        current.hasLiveText === nextHasLiveText
+          ? current
+          : { replacementKey: current.replacementKey, hasLiveText: nextHasLiveText },
+      );
     }, []);
 
     const readInputSnapshot = useCallback(
@@ -1368,11 +1402,25 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
     // caret is placed now against the text on screen and again when the owner's
     // hydrated text arrives.
     const retainedSelectionRef = useRef<{ start: number; end: number } | null>(null);
-    // A blurred or replaced input may never report the blur.
+    // A blurred or replaced input may never report the blur. Deferring focus observer sync during
+    // a split workspace transition keeps Commit 1 free of SyncLane updates while local focus state
+    // already reset for the incoming editingSession during render above.
+    const cancelDeferredFocusSyncRef = useRef<(() => void) | null>(null);
+    const scheduleFocusSync = useStableEvent((focused: boolean) => {
+      cancelDeferredFocusSyncRef.current?.();
+      cancelDeferredFocusSyncRef.current =
+        applyOrDeferLayoutUpdate(layoutDeferral, () => {
+          cancelDeferredFocusSyncRef.current = null;
+          if (isInputFocusedRef.current !== focused) return;
+          setSessionInputFocused(focused);
+          onFocusChange?.(focused);
+        }) ?? null;
+    });
+
     const forgetInputFocus = useStableEvent(() => {
+      if (!isInputFocusedRef.current) return;
       isInputFocusedRef.current = false;
-      setIsInputFocused(false);
-      onFocusChange?.(false);
+      scheduleFocusSync(false);
     });
     const boundSessionRef = useRef(editingSession);
     useLayoutEffect(() => {
@@ -1464,7 +1512,7 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
       runKeyboardAction: (action) =>
         runMessageInputKeyboardAction(action, {
           focusInput: () => textInputRef.current?.focus(),
-          discardEmptyResult: null,
+          dictationDecision: null,
           isDictationRecording: isDictationActive,
           confirmDictation: handleAttachRecording,
           cancelDictation: cancelRecording,
@@ -1490,20 +1538,23 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
     useLayoutEffect(() => {
       if (appliedTextReplacementKeyRef.current === textReplacement.key) return;
       appliedTextReplacementKeyRef.current = textReplacement.key;
-      const resetInput = shouldResetPromptInput(valueRef.current, textReplacement, isNative);
       valueRef.current = textReplacement.text;
-      updateLiveTextPresence(textReplacement.text);
+      // `hasLiveText` was already synchronized for `textReplacement.key` during render above, so
+      // this layout effect does not schedule a SyncLane state update when switching drafts.
       const retainedSelection =
         textReplacement.kind === "replace" ? null : retainedSelectionRef.current;
       // Another draft's initial text is followed by its hydrated text, which needs the caret too.
       if (textReplacement.kind !== "initial") retainedSelectionRef.current = null;
-      if (resetInput) {
-        textInputRef.current?.reset();
-      } else if (textReplacement.kind === "replace") {
-        textInputRef.current?.replaceText(textReplacement.text);
-      }
-      if (textReplacement.kind !== "replace") {
-        // The editor holds this text with a fresh history, from its keys or the reset above.
+      if (textReplacement.kind === "replace") {
+        // Explicit rewrites keep `resetKey` stable for undo history, so the composer applies them
+        // imperatively; draft loads (`initial`/`hydrated`) flow through PromptEditor's keys.
+        if (textReplacement.text === "") {
+          textInputRef.current?.reset();
+        } else {
+          textInputRef.current?.replaceText(textReplacement.text);
+        }
+      } else {
+        // The editor holds this text with a fresh history, from its keys.
         const selection = retainedSelection
           ? resolveRetainedSelection(retainedSelection, textReplacement.text.length)
           : { start: textReplacement.text.length, end: textReplacement.text.length };
@@ -1512,13 +1563,14 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
           textInputRef.current?.setSelection(selection);
         }
       }
-    }, [textReplacement, updateLiveTextPresence]);
+    }, [textReplacement]);
 
-    useEffect(() => {
-      return () => {
-        onFocusChange?.(false);
-      };
-    }, [onFocusChange]);
+    const reportUnmountFocusLoss = useStableEvent(() => {
+      cancelDeferredFocusSyncRef.current?.();
+      cancelDeferredFocusSyncRef.current = null;
+      onFocusChange?.(false);
+    });
+    useEffect(() => () => reportUnmountFocusLoss(), [reportUnmountFocusLoss]);
 
     const handleDictationError = useCallback(
       (error: Error) => {
@@ -1536,20 +1588,15 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
     const canStartDictation = useCallback(
       () =>
         computeCanStartDictation({
-          client,
           isReadyForDictation,
           disabled,
           dictationUnavailableMessage,
         }),
-      [client, disabled, dictationUnavailableMessage, isReadyForDictation],
+      [disabled, dictationUnavailableMessage, isReadyForDictation],
     );
 
     const isConnected = client?.isConnected ?? false;
-    const isDictationStartEnabled = computeIsDictationStartEnabled(
-      isReadyForDictation,
-      isConnected,
-      disabled,
-    );
+    const isDictationStartEnabled = computeIsDictationStartEnabled(isReadyForDictation, disabled);
 
     const voiceTargetKey = buildComposerTargetKey(voiceServerId, voiceAgentId);
 
@@ -1565,7 +1612,11 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
       start: startRecording,
       cancel: cancelRecording,
       confirm: confirmRecording,
-    } = useDictationRecording({ targetKey: voiceTargetKey, onError: handleDictationError });
+    } = useDictationRecording({
+      targetKey: voiceTargetKey,
+      muteAudioWhileDictating,
+      onError: handleDictationError,
+    });
 
     const isRealtimeVoiceForCurrentAgent = computeIsRealtimeVoiceForAgent(
       voice,
@@ -1626,22 +1677,14 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
       exitFullscreen,
     ]);
 
-    const handleVoicePress = useCallback(
-      () =>
-        handleVoicePressImpl({
-          isRealtimeVoiceForCurrentAgent,
-          voice,
-          isDictating,
-          cancelDictation: cancelRecording,
-          startDictationIfAvailable,
-        }),
-      [
-        cancelRecording,
-        isDictating,
+    const handleVoicePress = useStableEvent(() =>
+      handleVoicePressImpl({
         isRealtimeVoiceForCurrentAgent,
-        startDictationIfAvailable,
         voice,
-      ],
+        isDictating,
+        cancelDictation: cancelRecording,
+        startDictationIfAvailable,
+      }),
     );
 
     const handleCancelRecording = useCallback(async () => {
@@ -1748,7 +1791,7 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
       [attachments, cwd, onQueue, replaceText, exitFullscreen],
     );
 
-    const handleDefaultSendAction = useCallback(() => {
+    const handleDefaultSendAction = useStableEvent(() => {
       runDefaultSendAction({
         defaultSendBehavior,
         isAgentRunning,
@@ -1759,7 +1802,7 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
       if (hasFinePointer()) {
         textInputRef.current?.focus();
       }
-    }, [defaultSendBehavior, isAgentRunning, onQueue, handleQueueMessage, handleSendMessage]);
+    });
 
     const handleAlternateSendAction = useCallback(() => {
       runAlternateSendAction({
@@ -1777,14 +1820,15 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
       onQueue,
     });
 
-    const handleLongPressSend = useCallback(() => {
+    const handleLongPressSend = useStableEvent(() => {
       if (alternateSendAction && supportsTouchHaptics) {
         void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
       }
       handleAlternateSendAction();
-    }, [alternateSendAction, handleAlternateSendAction]);
+    });
 
     const handlePaste = useComposerPaste({
+      documentKey: textReplacement.documentKey,
       isConnected,
       isSubmitLoading,
       disabled,
@@ -1914,17 +1958,15 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
     const handleInputFocus = useCallback(() => {
       focusIntentRef.current = true;
       isInputFocusedRef.current = true;
-      setIsInputFocused(true);
-      onFocusChange?.(true);
-    }, [onFocusChange]);
+      scheduleFocusSync(true);
+    }, [scheduleFocusSync]);
 
     const handleInputBlur = useCallback(() => {
       // Hiding the editor for dictation or pane navigation preserves focus intent.
       if (paneFocusedRef.current && !showDictationOverlay) focusIntentRef.current = false;
       isInputFocusedRef.current = false;
-      setIsInputFocused(false);
-      onFocusChange?.(false);
-    }, [onFocusChange, showDictationOverlay]);
+      scheduleFocusSync(false);
+    }, [scheduleFocusSync, showDictationOverlay]);
 
     const handlePasteError = useCallback(
       (message: string) => {
@@ -2031,12 +2073,17 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
       [isDictating, isRealtimeVoiceForCurrentAgent, voice?.isMuted, toolbarGlyph, discGlyphSize],
     );
 
+    const isSendPrimaryAction = presentedActionKind === "send";
+    const primaryActionSlotContent = resolvePrimaryActionSlotContent(
+      presentedActionKind,
+      activeActionContent,
+      voiceModeContent,
+    );
     const sendButton = useMemo(
       () => (
         <PrimaryAction
-          kind={presentedActionKind}
-          activeActionContent={activeActionContent}
-          voiceModeContent={voiceModeContent}
+          isSend={isSendPrimaryAction}
+          slotContent={primaryActionSlotContent}
           shouldShow
           canPressLoadingButton={canPressLoadingButton}
           onSubmitLoadingPress={onSubmitLoadingPress}
@@ -2056,9 +2103,8 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
         />
       ),
       [
-        presentedActionKind,
-        activeActionContent,
-        voiceModeContent,
+        isSendPrimaryAction,
+        primaryActionSlotContent,
         canPressLoadingButton,
         onSubmitLoadingPress,
         handleDefaultSendAction,
@@ -2190,7 +2236,7 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
                   disabled={disabled}
                   attachButtonStyle={attachButtonStyle}
                   renderAttachButtonIcon={renderAttachButtonIcon}
-                  attachmentMenuItems={attachmentMenuItems}
+                  getAttachmentMenuItems={getAttachmentMenuItems}
                   addAttachmentLabel={t("composer.input.addAttachment")}
                 />
               )}
@@ -2227,7 +2273,7 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
         disabled,
         attachButtonStyle,
         renderAttachButtonIcon,
-        attachmentMenuItems,
+        getAttachmentMenuItems,
         t,
         leftContent,
         beforeVoiceContent,
@@ -2274,7 +2320,6 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
         dictationVolume,
         dictationDuration,
         isDictating,
-        isDictationProcessing,
         dictationStatus,
         dictationError,
         handleCancelRecording,

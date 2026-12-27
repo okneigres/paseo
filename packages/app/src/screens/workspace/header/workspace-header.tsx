@@ -1,11 +1,21 @@
 import { Fragment, memo, useMemo, type ReactNode } from "react";
-import { SidebarMenuToggle } from "@/components/headers/sidebar-menu-toggle";
+import { View } from "react-native";
+import { StyleSheet } from "react-native-unistyles";
+import {
+  SidebarMenuToggle,
+  useWideSidebarMenuToggleSlot,
+} from "@/components/headers/sidebar-menu-toggle";
+import { ToolbarCapsule, useToolbarStyle } from "@/components/ui/toolbar-chrome";
 import { useIsCompactFormFactor } from "@/constants/layout";
+import { isWeb } from "@/constants/platform";
 import { WorkspaceActions as WorkspaceGitActions } from "@/git/workspace-actions";
-import { HostRefusalHeaderButton } from "@/hosts/host-refusal-sheet";
-import { PluginHeaderButtons } from "@/plugins";
+import { useHostRefusalHeaderAction } from "@/hosts/host-refusal-sheet";
+import { PluginHeaderButtons, useWidePluginHeaderButtonsMaxWidth } from "@/plugins";
 import { WorkspaceScriptsButton } from "@/screens/workspace/scripts";
-import { WorkspaceHeaderMenuDesktop } from "@/screens/workspace/workspace-header-menu";
+import {
+  WorkspaceHeaderMenuDesktop,
+  type WorkspaceHeaderCollapsedAccessories,
+} from "@/screens/workspace/workspace-header-menu";
 import { WorkspaceHeaderProjectPrefix } from "@/screens/workspace/workspace-header-project-row";
 import { BigGoalsBoardButton } from "@/components/headers/big-goals-board-button";
 import { ComposerSpeakerSelect } from "@/composer/speaker-select";
@@ -14,14 +24,18 @@ import type { WorkspaceTabDescriptor } from "@/screens/workspace/workspace-tabs-
 import { useCenterChromeLayout } from "@/shell-layout/provider";
 import { usePanelStore } from "@/stores/panel-store";
 import { useWorkspace } from "@/stores/session-store-hooks";
+import { useOwnedTopBandTrailingObstructionWidth } from "@/utils/desktop-window";
+import { useVerticalBarUse } from "@/window-layout";
 import { useWorkspaceRef } from "@/workspace/context";
 import type { WorkspaceFileLocation } from "@/workspace/file-open";
 import { WorkspaceOpenInEditorButton } from "@/workspace/open-in-editor/button";
 import type { WorkspaceHeaderFields } from "./header-fields";
 import { useHeaderMenuActions, useHeaderProjectRow, useHeaderScripts } from "./use-header-bindings";
+import { shouldCollapseWideWorkspaceAccessories } from "./wide-workspace-accessories";
 import { WorkspaceHeaderBar } from "./workspace-header-bar";
 
-const SIDEBAR_MENU_TOGGLE = <SidebarMenuToggle />;
+const SIDEBAR_MENU_TOGGLE_BARE = <SidebarMenuToggle />;
+const SIDEBAR_MENU_TOGGLE_PILL = <SidebarMenuToggle pill />;
 
 export interface WorkspaceHeaderProps {
   fields: WorkspaceHeaderFields;
@@ -45,11 +59,18 @@ export const WorkspaceHeader = memo(function WorkspaceHeader({
   const workspace = useWorkspaceRef();
   const { serverId, workspaceId } = workspace;
   const isCompact = useIsCompactFormFactor();
+  const toolbarStyle = useToolbarStyle();
+  const isWideTouchPill = !isCompact && toolbarStyle === "pill";
   const isFocusModeEnabled = usePanelStore((state) => state.desktop.focusModeEnabled);
-  const actionsInBar = useCenterChromeLayout().actionsPlacement === "vertical-bar";
+  const actionsInBar = useVerticalBarUse("center") !== "nothing";
+  const centerChrome = useCenterChromeLayout();
+  const leadingSlot = useWideSidebarMenuToggleSlot();
+  const topBandTrailingObstructionWidth = useOwnedTopBandTrailingObstructionWidth();
+  const pluginButtonsMaxWidth = useWidePluginHeaderButtonsMaxWidth(serverId, workspaceId);
   const descriptor = useWorkspace(serverId, workspaceId);
   const workspaceDirectory = getWorkspaceDirectory(descriptor);
   const activeFile = useActiveFileLocation(activeTab);
+  const hostNotice = useHostRefusalHeaderAction(serverId);
   const menuActions = useHeaderMenuActions({
     currentBranchName: fields.currentBranchName,
     showWorkspaceSetup,
@@ -68,20 +89,44 @@ export const WorkspaceHeader = memo(function WorkspaceHeader({
     ),
     [fields.isSubtitleDistinct, fields.subtitle, fields.title],
   );
+
+  const collapseAccessories = shouldCollapseWideWorkspaceAccessories({
+    toolbarStyle: isWideTouchPill ? "pill" : "bare-icon",
+    centerWidth: centerChrome.width,
+    topRightObstructionWidth: topBandTrailingObstructionWidth,
+    leadingSlot: isWideTouchPill ? leadingSlot : "hidden",
+    actionsInVerticalBar: actionsInBar,
+    pluginButtonsMaxWidth,
+    hasHostNotice: hostNotice !== null,
+    hasOpenInEditor: isWeb && Boolean(workspaceDirectory),
+  });
+  const collapsedAccessories = useMemo<WorkspaceHeaderCollapsedAccessories | null>(
+    () =>
+      collapseAccessories
+        ? {
+            cwd: workspaceDirectory,
+            projectId: descriptor?.projectId ?? null,
+            activeFile,
+            scripts,
+          }
+        : null,
+    [activeFile, collapseAccessories, descriptor?.projectId, scripts, workspaceDirectory],
+  );
+
+  // Desktop pointer keeps ⋯ right after the title; wide touch places ⋯ last inside the trailing
+  // capsule (or in the vertical bar on unfolded Duo landscape).
   const menu = useMemo(
     () =>
-      actionsInBar ? null : (
+      isWideTouchPill || actionsInBar ? null : (
         <WorkspaceHeaderMenuDesktop key={workspace.key} workspace={workspace} {...menuActions} />
       ),
-    [actionsInBar, workspace, menuActions],
+    [actionsInBar, isWideTouchPill, menuActions, workspace],
   );
-  const trailing = useMemo(
-    () => (
-      // Its menus and pending actions belong to the workspace they were opened from.
-      <Fragment key={workspace.key}>
-        <BigGoalsBoardButton />
-        <ComposerSpeakerSelect />
-        {actionsInBar ? null : <HostRefusalHeaderButton serverId={serverId} />}
+
+  const accessories = useMemo(() => {
+    if (collapseAccessories) return null;
+    return (
+      <>
         <PluginHeaderButtons serverId={serverId} workspaceId={workspaceId} />
         {scripts.scripts.length > 0 ? <WorkspaceScriptsButton {...scripts} hideLabels /> : null}
         {workspaceDirectory ? (
@@ -98,23 +143,70 @@ export const WorkspaceHeader = memo(function WorkspaceHeader({
               workspaceId={workspaceId}
               cwd={workspaceDirectory}
             />
-            {actionsInBar ? null : explorerAction}
           </>
         ) : null}
+      </>
+    );
+  }, [
+    activeFile,
+    collapseAccessories,
+    descriptor?.projectId,
+    scripts,
+    serverId,
+    workspaceDirectory,
+    workspaceId,
+  ]);
+
+  const trailing = useMemo(() => {
+    if (isWideTouchPill) {
+      const trailingCapsule = actionsInBar ? null : (
+        <ToolbarCapsule floating={false} testID="workspace-header-trailing-capsule">
+          {hostNotice}
+          {workspaceDirectory ? explorerAction : null}
+          <WorkspaceHeaderMenuDesktop
+            key={workspace.key}
+            workspace={workspace}
+            collapsedAccessories={collapsedAccessories}
+            {...menuActions}
+          />
+        </ToolbarCapsule>
+      );
+      return (
+        // Its menus and pending actions belong to the workspace they were opened from.
+        <Fragment key={workspace.key}>
+          <BigGoalsBoardButton />
+          <ComposerSpeakerSelect />
+          {accessories ? (
+            <View style={styles.accessoriesRow} testID="workspace-header-accessories">
+              {accessories}
+            </View>
+          ) : null}
+          {trailingCapsule}
+        </Fragment>
+      );
+    }
+
+    return (
+      // Its menus and pending actions belong to the workspace they were opened from.
+      <Fragment key={workspace.key}>
+        <BigGoalsBoardButton />
+        <ComposerSpeakerSelect />
+        {actionsInBar ? null : hostNotice}
+        {accessories}
+        {workspaceDirectory && !actionsInBar ? explorerAction : null}
       </Fragment>
-    ),
-    [
-      workspace.key,
-      actionsInBar,
-      serverId,
-      workspaceId,
-      descriptor,
-      scripts,
-      workspaceDirectory,
-      activeFile,
-      explorerAction,
-    ],
-  );
+    );
+  }, [
+    accessories,
+    actionsInBar,
+    collapsedAccessories,
+    explorerAction,
+    hostNotice,
+    isWideTouchPill,
+    menuActions,
+    workspace,
+    workspaceDirectory,
+  ]);
 
   if (isFocusModeEnabled && !isCompact) {
     return null;
@@ -125,7 +217,7 @@ export const WorkspaceHeader = memo(function WorkspaceHeader({
       isLoading={fields.isLoading}
       title={title}
       subtitle={subtitle}
-      leading={SIDEBAR_MENU_TOGGLE}
+      leading={isWideTouchPill ? SIDEBAR_MENU_TOGGLE_PILL : SIDEBAR_MENU_TOGGLE_BARE}
       menu={menu}
       trailing={trailing}
     />
@@ -142,3 +234,12 @@ function useActiveFileLocation(tab: WorkspaceTabDescriptor | null): WorkspaceFil
     [path, lineStart, lineEnd],
   );
 }
+
+const styles = StyleSheet.create((theme) => ({
+  accessoriesRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.spacing[2],
+    flexShrink: 0,
+  },
+}));

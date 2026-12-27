@@ -1,5 +1,4 @@
 import type { SendShortcut } from "@/hooks/use-settings";
-import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import type { ActiveTurnBehavior } from "@getpaseo/protocol/messages";
 import type { MessagePayload, TextReplacement } from "@/composer/types";
 
@@ -73,9 +72,14 @@ export type MessageInputKeyboardActionKind =
   | "effort-cycle";
 
 interface MessageInputKeyboardActions {
-  discardEmptyResult: (() => void) | null;
+  /** Active when dictation is in a failed or empty state awaiting Retry or Discard. */
+  dictationDecision: {
+    retry: () => void | Promise<void>;
+    discard: () => void;
+  } | null;
   focusInput: () => void;
   isDictationRecording: () => boolean;
+  isDictationProcessing?: () => boolean;
   confirmDictation: () => void | Promise<void>;
   cancelDictation: () => void | Promise<void>;
   startDictation: () => void | Promise<void>;
@@ -85,15 +89,12 @@ interface MessageInputKeyboardActions {
 }
 
 export function computeCanStartDictation(input: {
-  client: DaemonClient | null;
   isReadyForDictation: boolean | undefined;
   disabled: boolean;
   dictationUnavailableMessage: string | null | undefined;
 }): boolean {
-  const socketConnected = input.client?.isConnected ?? false;
-  const readyForDictation = input.isReadyForDictation ?? socketConnected;
   return (
-    socketConnected && readyForDictation && !input.disabled && !input.dictationUnavailableMessage
+    input.isReadyForDictation !== false && !input.disabled && !input.dictationUnavailableMessage
   );
 }
 
@@ -154,14 +155,33 @@ export function resolveMessageInputEnterAction(
   return "default-send";
 }
 
+function runProcessingDictationKeyboardAction(
+  action: MessageInputKeyboardActionKind,
+  cancelDictation: () => void | Promise<void>,
+): boolean | null {
+  if (action === "dictation-cancel") {
+    void cancelDictation();
+    return true;
+  }
+  if (action === "dictation-toggle" || action === "dictation-confirm" || action === "send") {
+    return true;
+  }
+  return null;
+}
+
 export function runMessageInputKeyboardAction(
   action: MessageInputKeyboardActionKind,
   actions: MessageInputKeyboardActions,
 ): boolean {
-  if (actions.discardEmptyResult) {
+  if (actions.dictationDecision) {
     if (action === "dictation-confirm") return false;
-    if (action === "dictation-cancel") actions.discardEmptyResult();
+    if (action === "dictation-cancel") actions.dictationDecision.discard();
+    if (action === "dictation-toggle") void actions.dictationDecision.retry();
     return true;
+  }
+  if (actions.isDictationProcessing?.()) {
+    const handled = runProcessingDictationKeyboardAction(action, actions.cancelDictation);
+    if (handled !== null) return handled;
   }
   if (action === "focus") {
     actions.focusInput();
@@ -226,17 +246,6 @@ export function resolveGlyphRailOffset(input: {
 }): number {
   const inkInset = (input.controlSize - input.glyphIconSize) / 2 + (2 * input.glyphIconSize) / 24;
   return -inkInset;
-}
-
-// A new document already mounts its own native input. Hydrating the same empty
-// text has no multiline sizing to discard. An explicit clear still resets history.
-export function shouldResetPromptInput(
-  liveText: string,
-  replacement: TextReplacement,
-  native: boolean,
-): boolean {
-  if (replacement.kind === "initial" || replacement.text !== "") return false;
-  return replacement.kind === "replace" || !native || liveText !== "";
 }
 
 export function resolveComposerSurfaceText(

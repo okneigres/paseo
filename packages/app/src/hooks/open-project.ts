@@ -1,4 +1,4 @@
-import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
+import { ProjectAddError, type DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import type {
   ProjectGithubCloneProtocol,
   ProjectAddResponse,
@@ -108,24 +108,23 @@ export async function openProjectDirectly(
     };
   }
 
-  const payload = await input.client.addProject(trimmedPath);
-  if (payload.error || !payload.project) {
+  let project: WorkspaceProjectDescriptorPayload;
+  try {
+    ({ project } = await input.client.addProject(trimmedPath));
+  } catch (error) {
+    if (!(error instanceof ProjectAddError)) throw error;
     console.warn("[open-project] addProject failed", {
       serverId: normalizedServerId,
       projectPath: trimmedPath,
-      errorCode: payload.errorCode ?? null,
-      error: payload.error ?? null,
+      errorCode: error.errorCode ?? null,
+      error: error.reason ?? null,
     });
-    return {
-      ok: false,
-      errorCode: payload.errorCode ?? null,
-      error: payload.error,
-    };
+    return { ok: false, errorCode: error.errorCode, error: error.reason };
   }
 
   const registered = registerProjectDescriptor({
     serverId: normalizedServerId,
-    project: payload.project,
+    project,
     upsertProject: input.upsertProject,
     setHasHydratedWorkspaces: input.setHasHydratedWorkspaces,
   });
@@ -133,11 +132,11 @@ export async function openProjectDirectly(
     console.warn("[open-project] addProject returned a project the store refused", {
       serverId: normalizedServerId,
       projectPath: trimmedPath,
-      projectId: payload.project.projectId,
+      projectId: project.projectId,
     });
     return { ok: false, errorCode: null, error: "Unable to register project" };
   }
-  return { ok: true, project: payload.project };
+  return { ok: true, project };
 }
 
 export async function cloneGithubProjectDirectly(

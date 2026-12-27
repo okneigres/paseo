@@ -5,6 +5,7 @@ import {
   AgentProviderSwitchError,
   createPaseoApi,
   createPaseoClient,
+  DictationStreamError,
   HostFeatureUnsupportedError,
 } from "./index.js";
 import {
@@ -2374,7 +2375,6 @@ const QUEUED_ITEM = {
 };
 
 async function answerQueueList(ws: FakeWebSocket, held: boolean, items: unknown[]): Promise<void> {
-  // The list consults the client's cache before it asks the host.
   const request = await vi.waitFor(() => {
     const sent = parseSentSessionMessage(ws.sent.at(-1));
     expect(sent).toEqual({
@@ -2453,6 +2453,31 @@ test("agent handles list, withdraw, and promote queue items", async () => {
     }),
   );
   await expect(promoted).resolves.toEqual({ promoted: false, reason: "already_dispatching" });
+  await client.close();
+});
+
+test("agent queue subscriptions report a failed read that is being retried", async () => {
+  const { client, ws } = await connectClient({ ...AGENT_QUEUE_FEATURES, syncErrorCodes: true });
+  const received: unknown[] = [];
+  const errors: string[] = [];
+  client.agents.ref("agent-a").queue.subscribe((state) => received.push(state), {
+    onError: (error) => errors.push(error.message),
+  });
+  const { requestId } = await vi.waitFor(() => {
+    const sent = parseSentSessionMessage(ws.sent.at(-1));
+    expect(sent).toMatchObject({ type: "agent.queue.sync.request" });
+    return sent;
+  });
+
+  ws.message(
+    sessionMessage({
+      type: "agent.queue.sync.response",
+      payload: { requestId, error: "SQLITE_BUSY: database is locked" },
+    }),
+  );
+
+  await vi.waitFor(() => expect(errors).toEqual(["SQLITE_BUSY: database is locked"]));
+  expect(received).toEqual([]);
   await client.close();
 });
 
@@ -3178,6 +3203,116 @@ test("agent timeline listPrompts returns the prompt index without the wire envel
   await client.close();
 });
 
+test("agent timeline pages() and fetchAll() paginate bounded requests, update snapshot, and honor AbortSignal", async () => {
+  const { client, ws, agent } = await connectAgent();
+  const updatedAgent = createAgent({ title: "Paged Agent" });
+  const replyPage = (
+    seqs: number[],
+    opts: {
+      direction: "tail" | "before";
+      hasOlder: boolean;
+      maxSeq: number;
+      agent?: ReturnType<typeof createAgent> | null;
+    },
+  ) =>
+    answer(ws, "fetch_agent_timeline_response", {
+      agentId: "agent_sdk",
+      agent: opts.agent ?? null,
+      direction: opts.direction,
+      projection: "projected",
+      epoch: "epoch-1",
+      reset: false,
+      staleCursor: false,
+      gap: false,
+      window: { minSeq: 1, maxSeq: opts.maxSeq, nextSeq: opts.maxSeq + 1 },
+      startCursor: { epoch: "epoch-1", seq: seqs[0]! },
+      endCursor: { epoch: "epoch-1", seq: seqs.at(-1)! },
+      hasOlder: opts.hasOlder,
+      hasNewer: opts.direction === "before",
+      entries: seqs.map((seq) => ({
+        provider: "claude" as const,
+        item: { type: "user_message" as const, text: `msg-${seq}` },
+        timestamp: `2026-05-16T00:00:0${seq}.000Z`,
+        seqStart: seq,
+        seqEnd: seq,
+        sourceSeqRanges: [{ startSeq: seq, endSeq: seq }],
+        collapsed: [],
+      })),
+      error: null,
+    });
+
+  const collected: number[][] = [];
+  const walk = (async () => {
+    for await (const page of agent.timeline.pages({ limit: 2 })) {
+      collected.push(page.entries.map((entry) => entry.seqStart));
+    }
+  })();
+  await vi.waitFor(() =>
+    expect(lastSent(ws)).toMatchObject({
+      type: "fetch_agent_timeline_request",
+      direction: "tail",
+      limit: 2,
+    }),
+  );
+  replyPage([2, 3], { direction: "tail", hasOlder: true, maxSeq: 3, agent: updatedAgent });
+  await vi.waitFor(() =>
+    expect(lastSent(ws)).toMatchObject({
+      type: "fetch_agent_timeline_request",
+      direction: "before",
+      cursor: { epoch: "epoch-1", seq: 2 },
+      limit: 2,
+    }),
+  );
+  replyPage([1], { direction: "before", hasOlder: false, maxSeq: 3 });
+  await walk;
+  expect(collected).toEqual([[2, 3], [1]]);
+  expect(agent.current()).toEqual(updatedAgent);
+
+  const allPromise = agent.timeline.fetchAll({ pageSize: 2, maxEntries: 3 });
+  await vi.waitFor(() =>
+    expect(lastSent(ws)).toMatchObject({
+      type: "fetch_agent_timeline_request",
+      direction: "tail",
+      limit: 2,
+    }),
+  );
+  replyPage([3, 4], { direction: "tail", hasOlder: true, maxSeq: 4 });
+  await vi.waitFor(() =>
+    expect(lastSent(ws)).toMatchObject({
+      type: "fetch_agent_timeline_request",
+      direction: "before",
+      cursor: { epoch: "epoch-1", seq: 3 },
+      limit: 2,
+    }),
+  );
+  replyPage([1, 2], { direction: "before", hasOlder: false, maxSeq: 4 });
+  const all = await allPromise;
+  expect(all.entries.map((entry) => entry.seqStart)).toEqual([2, 3, 4]);
+  expect(all).toMatchObject({
+    startCursor: { epoch: "epoch-1", seq: 2 },
+    truncated: true,
+    hasOlder: true,
+    pageCount: 2,
+  });
+
+  const abortController = new AbortController();
+  const abortedWalk = (async () => {
+    for await (const _page of agent.timeline.pages({ signal: abortController.signal })) {
+      // aborted before response
+    }
+  })();
+  await vi.waitFor(() =>
+    expect(lastSent(ws)).toMatchObject({
+      type: "fetch_agent_timeline_request",
+      direction: "tail",
+      limit: 200,
+    }),
+  );
+  abortController.abort();
+  await expect(abortedWalk).rejects.toMatchObject({ name: "AbortError" });
+  await client.close();
+});
+
 interface GatedSdkCall {
   /** The `server_info.features` flag an older host lacks; the call must name it. */
   feature?: string;
@@ -3262,6 +3397,9 @@ const requestOptionCalls: Record<string, RequestCall> = {
   "schedules.delete": { call: (c, o) => c.schedules.delete("s", o) },
   "schedules.runOnce": { call: (c, o) => c.schedules.runOnce("s", o) },
   "usage.list": { feature: "usageSources", call: (c, o) => c.usage.list(o) },
+  "projects.add": { feature: "projectAdd", call: (c, o) => c.projects.add("/repo", o) },
+  "projects.rename": { call: (c, o) => c.projects.rename("p", "Name", o) },
+  "projects.remove": { feature: "projectRemove", call: (c, o) => c.projects.remove("p", o) },
   "agents.listRecentProviderSessions": {
     call: (c, o) => c.agents.listRecentProviderSessions(o),
   },
@@ -4944,3 +5082,177 @@ test.each([
     await client.close();
   },
 );
+
+const SDK_PROJECT = {
+  projectId: "project_sdk",
+  projectKey: "sdk",
+  projectDisplayName: "SDK",
+  projectRootPath: "/repo/sdk",
+  projectKind: "git" as const,
+};
+const PROJECT_FEATURES = { projectAdd: true, projectRemove: true };
+
+test("projects.add resolves to the project the host registered", async () => {
+  const { client, ws } = await connectClient(PROJECT_FEATURES);
+
+  const added = client.projects.add("/repo/sdk", { requestId: "add-1" });
+  expect(lastSent(ws)).toEqual({
+    type: "project.add.request",
+    cwd: "/repo/sdk",
+    requestId: "add-1",
+  });
+  answer(ws, "project.add.response", { project: SDK_PROJECT, error: null });
+  await expect(added).resolves.toStrictEqual(SDK_PROJECT);
+
+  const refused = client.projects.add("/missing");
+  answer(ws, "project.add.response", { project: null, error: "Directory not found: /missing" });
+  await expect(refused).rejects.toThrow("Directory not found: /missing");
+  await client.close();
+});
+
+test.each([
+  { name: "returns the name the host saved", requested: "  Storefront  ", saved: "Storefront" },
+  { name: "resets to the derived name", requested: null, saved: null },
+])("projects.rename $name", async ({ requested, saved }) => {
+  const { client, ws } = await connectClient(PROJECT_FEATURES);
+
+  const renamed = client.projects.rename("project_sdk", requested, { requestId: "rename-1" });
+  expect(lastSent(ws)).toEqual({
+    type: "project.rename.request",
+    projectId: "project_sdk",
+    customName: requested,
+    requestId: "rename-1",
+  });
+  answer(ws, "project.rename.response", {
+    projectId: "project_sdk",
+    accepted: true,
+    customName: saved,
+    error: null,
+  });
+
+  await expect(renamed).resolves.toStrictEqual({ customName: saved });
+  await client.close();
+});
+
+test("projects.rename rejects with the host's reason", async () => {
+  const { client, ws } = await connectClient(PROJECT_FEATURES);
+
+  const renamed = client.projects.rename("project_gone", "Storefront");
+  answer(ws, "project.rename.response", {
+    projectId: "project_gone",
+    accepted: false,
+    customName: null,
+    error: "Project not found",
+  });
+
+  await expect(renamed).rejects.toThrow("Project not found");
+  await client.close();
+});
+
+function answerProjectRemove(ws: FakeWebSocket, payload: object): void {
+  answer(ws, "project.remove.response", {
+    projectId: "project_sdk",
+    removedWorkspaceIds: [],
+    error: null,
+    ...payload,
+  });
+}
+
+test.each([
+  { name: "by default", options: {}, sent: {} },
+  { name: "with force", options: { force: true }, sent: { force: true } },
+])("projects.remove reports the archived workspaces $name", async ({ options, sent }) => {
+  const { client, ws } = await connectClient(PROJECT_FEATURES);
+
+  const removed = client.projects.remove("project_sdk", { ...options, requestId: "remove-1" });
+  expect(lastSent(ws)).toEqual({
+    type: "project.remove.request",
+    projectId: "project_sdk",
+    requestId: "remove-1",
+    ...sent,
+  });
+  answerProjectRemove(ws, { accepted: true, removedWorkspaceIds: ["wks_1"] });
+
+  await expect(removed).resolves.toStrictEqual({
+    status: "removed",
+    removedWorkspaceIds: ["wks_1"],
+  });
+  await client.close();
+});
+
+test.each([
+  { name: "before anything was archived", removedWorkspaceIds: [] },
+  { name: "after some workspaces were archived", removedWorkspaceIds: ["wks_1"] },
+])("projects.remove resolves to blocked $name", async ({ removedWorkspaceIds }) => {
+  const { client, ws } = await connectClient(PROJECT_FEATURES);
+  const blocked = [{ workspaceId: "wks_2", warnings: [{ message: "Uncommitted changes" }] }];
+
+  const removed = client.projects.remove("project_sdk");
+  answerProjectRemove(ws, {
+    accepted: false,
+    error: "Uncommitted changes",
+    blocked,
+    removedWorkspaceIds,
+  });
+
+  await expect(removed).resolves.toStrictEqual({
+    status: "blocked",
+    blocked,
+    removedWorkspaceIds,
+  });
+  await client.close();
+});
+
+test("projects.remove rejects when the host refuses without warnings", async () => {
+  const { client, ws } = await connectClient(PROJECT_FEATURES);
+
+  const removed = client.projects.remove("project_sdk");
+  answerProjectRemove(ws, { accepted: false, error: "The project was kept." });
+
+  await expect(removed).rejects.toThrow("The project was kept.");
+  await client.close();
+});
+
+test("projects.remove without timeoutMs waits until the host answers", async () => {
+  const { client, ws } = await connectClient(PROJECT_FEATURES);
+  vi.useFakeTimers();
+  try {
+    const removed = client.projects.remove("project_sdk");
+    let failure: unknown;
+    void removed.catch((error: unknown) => {
+      failure = error;
+    });
+
+    await vi.advanceTimersByTimeAsync(60 * 60_000);
+    expect(failure).toBeUndefined();
+    answerProjectRemove(ws, { accepted: true });
+
+    await expect(removed).resolves.toStrictEqual({ status: "removed", removedWorkspaceIds: [] });
+  } finally {
+    vi.useRealTimers();
+  }
+  await client.close();
+});
+
+test("re-exports DictationStreamError with structured retry metadata", () => {
+  const missingModelIds = ["sherpa-en"];
+  const error = new DictationStreamError("Model missing", {
+    retryable: false,
+    reasonCode: "model_missing",
+    missingModelIds,
+  });
+  missingModelIds.push("mutated");
+
+  expect(error).toBeInstanceOf(Error);
+  expect(error).toBeInstanceOf(DictationStreamError);
+  expect(error.name).toBe("DictationStreamError");
+  expect(error.message).toBe("Model missing");
+  expect(error.retryable).toBe(false);
+  expect(error.reasonCode).toBe("model_missing");
+  expect(error.missingModelIds).toEqual(["sherpa-en"]);
+
+  const minimal = new DictationStreamError("Temporary outage", { retryable: true });
+  expect(minimal.retryable).toBe(true);
+  expect(minimal.reasonCode).toBeUndefined();
+  expect(minimal.missingModelIds).toBeUndefined();
+});

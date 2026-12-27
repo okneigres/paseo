@@ -242,7 +242,11 @@ if (session) {
 
 ### 时间线句柄 {#timeline-handle}
 
-`agent.timeline.refetch(options?)` 获取一页时间线。选项有 `direction`、`cursor`、`limit`、`projection`、`wholeTurns` 和 `requestId`。`wholeTurns: true` 会把 `tail` 或 `before` 页向前扩展到它所触及的最早一轮的开头，因此 `{ direction: "tail", limit: 1, wholeTurns: true }` 返回最近一轮。它需要 `features.wholeTurnTimeline`；旧版主机会忽略它，返回 `limit` 条记录。
+`agent.timeline.refetch(options?)` 获取单页时间线。选项有 `direction`、`cursor`、`limit`、`projection`、`wholeTurns`、`requestId`、`timeoutMs` 和 `signal`。`wholeTurns: true` 会把 `tail` 或 `before` 页向前扩展到它所触及的最早一轮的开头，因此 `{ direction: "tail", limit: 1, wholeTurns: true }` 返回最近一轮。它需要 `features.wholeTurnTimeline`；旧版主机会忽略它，返回 `limit` 条记录。
+
+`agent.timeline.pages(options?)` 返回一个 `AsyncIterable`，每次通过一次 RPC 逐页遍历有界时间线，绝不发送 `limit: 0`。未传 `cursor` 时从 `"tail"` 开始，沿 `"before"` 向前遍历；传入 `cursor` 且未指定 `direction`，或指定 `direction: "after"` 时，沿 `"after"` 向后遍历。选项有 `direction`、`cursor`、`limit`（默认 `200`，必须是正整数）、`projection`、`wholeTurns`（仅向前遍历有效）、`timeoutMs` 和 `signal`。如果主机返回非单调游标、报告 reset / staleCursor / gap，或在遍历中途切换 epoch，迭代会 reject。
+
+`agent.timeline.fetchAll(options?)` 通过 `pages()` 从尾部向前翻页，按时间正序返回 `{ agentId, agent, epoch, projection, entries, window, startCursor, endCursor, hasOlder, truncated, pageCount, totalCount? }`。选项有 `pageSize`（默认 `200`）、`maxEntries`、`projection`、`timeoutMs` 和 `signal`。不要在长对话上使用 `fetchAll()`，因为它会把条目缓冲到内存中并逐页发出多次 RPC；只需要最近窗口时请用 `refetch()`，需要流式读取并提前停止时请用 `pages()`。
 
 `agent.timeline.subscribe(handler)` 为该 Agent 建立网络订阅需求，并在重连后恢复它。它返回的取消订阅函数会释放这项需求；开始工作之前，请 await `unsubscribe.ready` 以等待 daemon 的初始确认。投递只包含实时内容。重连时会发出一个本地的 `subscription_restored` 事件；错过的历史请用 `refetch()` 显式请求。实时的替换会使之前的 epoch 失效；实时的回退会移除一段条目并保持 epoch 不变。回调的形状、分页和失败行为见 [Provider 与事件](/docs/sdk/providers-and-events#follow-timeline-events)。
 
@@ -297,12 +301,37 @@ const { subagents } = await agent.providerSubagents.list();
 
 ## `client.projects` {#clientprojects}
 
-| 方法                 | 结果                     | 行为                                                                   |
-| -------------------- | ------------------------ | ---------------------------------------------------------------------- |
-| `list(options?)`     | `PaseoProjectListResult` | 列出每个已注册的项目，包括没有活动工作区的项目。                       |
-| `subscribe(handler)` | 取消订阅函数             | 请求之后的项目更新；取消订阅会释放这项需求。初始状态由 `list()` 提供。 |
+| 方法                                      | 结果                       | 行为                                                                   |
+| ----------------------------------------- | -------------------------- | ---------------------------------------------------------------------- |
+| `list(options?)`                          | `PaseoProjectListResult`   | 列出每个已注册的项目，包括没有活动工作区的项目。                       |
+| `subscribe(handler)`                      | 取消订阅函数               | 请求之后的项目更新；取消订阅会释放这项需求。初始状态由 `list()` 提供。 |
+| `add(cwd, options?)`                      | `PaseoProject`             | 将主机上的一个目录注册为项目。                                         |
+| `rename(projectId, customName, options?)` | `{ customName }`           | 设置自定义名称。`null` 恢复 Paseo 推导出的名称。                       |
+| `remove(projectId, options?)`             | `PaseoProjectRemoveResult` | 移除项目并归档其工作区。                                               |
 
 显式的事件观察和清理见 [Provider 与事件](/docs/sdk/providers-and-events#follow-provider-catalog-changes)。
+
+```ts
+const project = await paseo.projects.add("/Users/me/dev/storefront");
+await paseo.projects.rename(project.projectId, "Storefront");
+
+const result = await paseo.projects.remove(project.projectId);
+if (result.status === "blocked") {
+  for (const { workspaceId, warnings } of result.blocked) {
+    console.warn(workspaceId, warnings.map((warning) => warning.message).join(" "));
+  }
+  console.warn("Already archived:", result.removedWorkspaceIds);
+}
+```
+
+`remove` 接受 `{ force?, requestId?, timeoutMs? }`，resolve 为以下两种结果之一：
+
+- `{ status: "removed", removedWorkspaceIds }`。
+- 当某个工作区有警告时为 `{ status: "blocked", blocked, removedWorkspaceIds }`，项目会保留。`blocked` 列出每个工作区及其 `PaseoArchiveWarning[]`，与[工作区归档](#workspace-archive)的警告相同。`removedWorkspaceIds` 通常为空；如果警告是在移除过程中出现的，其中列出的工作区已经归档。
+
+传 `force: true` 时，Paseo 跳过检查（包括插件检查）并移除项目。除非设置了 `timeoutMs`，`remove` 没有截止时间。
+
+`add`、`rename` 和 `remove` 需要 `workspace.manage` 权限，接受 `requestId` 和 `timeoutMs`。
 
 ## `client.workspaces` {#clientworkspaces}
 

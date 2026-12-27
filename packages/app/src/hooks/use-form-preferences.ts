@@ -1,5 +1,6 @@
 import { useCallback } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
+import { useLocalQuery } from "@/data/query";
 import {
   DEFAULT_FORM_PREFERENCES,
   mergeProviderPreferences,
@@ -37,10 +38,12 @@ export function useFormPreferences(
   workspaceKey: WorkspacePreferencesKey | null = null,
 ): UseFormPreferencesReturn {
   const queryClient = useQueryClient();
-  const { data, isPending } = useQuery({
+  const { data, isPending } = useLocalQuery({
     queryKey: formPreferencesQueryKey(workspaceKey),
     queryFn: () => createAgentPreferencesService.load(workspaceKey),
-    staleTime: Infinity,
+    dataShape: "value",
+    staleTimeMs: "untilInvalidated",
+    refetchOnMount: false,
     gcTime: Infinity,
   });
 

@@ -1,28 +1,38 @@
 // What the full and compact headers both bind from the enclosing workspace.
 import { useMemo, useSyncExternalStore } from "react";
 import { useHostRuntimeClient, useHostRuntimeIsConnected } from "@/runtime/host-runtime";
-import { useWorkspaceScriptActions } from "@/screens/workspace/scripts";
+import { hasUnhealthyScripts, useWorkspaceScriptActions } from "@/screens/workspace/scripts";
 import type { WorkspaceHeaderWorkspaceActions } from "@/screens/workspace/workspace-header-menu";
 import { WorkspaceHeaderProjectRow } from "@/screens/workspace/workspace-header-project-row";
 import {
   getWorkspaceDirectory,
   getWorkspaceScripts,
 } from "@/screens/workspace/workspace-selectors";
+import { useSessionStore } from "@/stores/session-store";
 import { useWorkspace } from "@/stores/session-store-hooks";
 import { useWorkspaceRef, useWorkspaceScreenModel } from "@/workspace/context";
+import type { WorkspaceRef } from "@/workspace/ref";
+import type { WorkspaceScreenModel } from "@/workspace/screen-model";
 
-/** The workspace actions both header menus list. */
-export function useHeaderMenuActions({
+/**
+ * The workspace actions both header menus list, bound explicitly so portaled menu surfaces
+ * (such as `VerticalBarSlot`, which renders outside workspace providers) can mount lazily.
+ */
+export function useHeaderMenuActionsForWorkspace({
+  workspace,
+  model,
   currentBranchName,
   showWorkspaceSetup,
   onOpenSetupTab,
 }: {
+  workspace: WorkspaceRef;
+  model: WorkspaceScreenModel;
   currentBranchName: string | null;
   showWorkspaceSetup: boolean;
   onOpenSetupTab: () => void;
 }): WorkspaceHeaderWorkspaceActions {
-  const { serverId, workspaceId } = useWorkspaceRef();
-  const { commands, dialogs } = useWorkspaceScreenModel();
+  const { serverId, workspaceId } = workspace;
+  const { commands, dialogs } = model;
   const client = useHostRuntimeClient(serverId);
   const isConnected = useHostRuntimeIsConnected(serverId);
   const workspaceDirectory = getWorkspaceDirectory(useWorkspace(serverId, workspaceId));
@@ -50,16 +60,42 @@ export function useHeaderMenuActions({
   );
 }
 
+/** The workspace actions both header menus list. */
+export function useHeaderMenuActions(input: {
+  currentBranchName: string | null;
+  showWorkspaceSetup: boolean;
+  onOpenSetupTab: () => void;
+}): WorkspaceHeaderWorkspaceActions {
+  const workspace = useWorkspaceRef();
+  const model = useWorkspaceScreenModel();
+  return useHeaderMenuActionsForWorkspace({ ...input, workspace, model });
+}
+
 /** The host row under both headers' titles; the project name prefixes the title itself. */
 export function useHeaderProjectRow() {
   const { serverId } = useWorkspaceRef();
   return useMemo(() => <WorkspaceHeaderProjectRow serverId={serverId} />, [serverId]);
 }
 
-/** What a header's scripts surface binds to: the full header's button or the compact menu's page. */
-export function useHeaderScripts(liveTerminalIds: readonly string[]) {
-  const { serverId, workspaceId } = useWorkspaceRef();
-  const { commands, scripts } = useWorkspaceScreenModel();
+/** Primitive selector for the closed compact menu's unhealthy-service dot. */
+export function useWorkspaceScriptsNeedAttention(serverId: string, workspaceId: string): boolean {
+  return useSessionStore((state) =>
+    hasUnhealthyScripts(getWorkspaceScripts(state.sessions[serverId]?.workspaces.get(workspaceId))),
+  );
+}
+
+/** Explicit-props scripts binding for portaled surfaces outside workspace providers. */
+export function useHeaderScriptsForWorkspace({
+  workspace,
+  model,
+  liveTerminalIds,
+}: {
+  workspace: WorkspaceRef;
+  model: WorkspaceScreenModel;
+  liveTerminalIds: readonly string[];
+}) {
+  const { serverId, workspaceId } = workspace;
+  const { commands, scripts } = model;
   const operationsState = useSyncExternalStore(scripts.subscribe, scripts.getSnapshot);
   const client = useHostRuntimeClient(serverId);
   const actions = useWorkspaceScriptActions({
@@ -79,4 +115,11 @@ export function useHeaderScripts(liveTerminalIds: readonly string[]) {
     }),
     [actions, workspaceScripts, liveTerminalIds, scripts, commands],
   );
+}
+
+/** What a header's scripts surface binds to: the full header's button or the compact menu's page. */
+export function useHeaderScripts(liveTerminalIds: readonly string[]) {
+  const workspace = useWorkspaceRef();
+  const model = useWorkspaceScreenModel();
+  return useHeaderScriptsForWorkspace({ workspace, model, liveTerminalIds });
 }
