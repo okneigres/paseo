@@ -2,12 +2,73 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 
 import { AudioCaptureStartError, type AudioCaptureStartFailure } from "@/audio";
 import { outputMute as defaultOutputMute } from "@/audio/output-mute";
-import type { DictationAudioSourceStopOptions } from "@/dictation";
-import { createDictationMuteController } from "@/dictation/audio-source-mute";
-import { useDictationAudioSource } from "@/hooks/use-dictation-audio-source";
+import type { DictationAudioSourceConfig, DictationAudioSourceController } from "@/dictation";
+import { createDictationAudioSource } from "@/dictation/audio-source";
+import type { DictationAudioSourceStopOptions } from "@/dictation/audio-source.types";
+import { i18n } from "@/i18n/i18next";
 import { encodePcm16Wav } from "@/utils/pcm16-wav";
 
-import { DURATION_TICK_MS, toError } from "./use-dictation.shared";
+const DURATION_TICK_MS = 1000;
+
+function toError(error: unknown): Error {
+  if (error instanceof Error) {
+    return error;
+  }
+  if (typeof error === "string" && error.trim().length > 0) {
+    return new Error(error);
+  }
+  return new Error(i18n.t("common.errors.unexpectedDictationError"));
+}
+
+interface DictationCaptureSource {
+  start: () => Promise<void>;
+  stop: (options?: DictationAudioSourceStopOptions) => Promise<void>;
+  volume: number;
+}
+
+function useDictationCaptureSource(config: DictationAudioSourceConfig): DictationCaptureSource {
+  const [volume, setVolume] = useState(0);
+  const configRef = useRef(config);
+  useLayoutEffect(() => {
+    configRef.current = config;
+  });
+
+  const controllerRef = useRef<DictationAudioSourceController | null>(null);
+  const getController = useCallback((): DictationAudioSourceController => {
+    controllerRef.current ??= createDictationAudioSource({
+      onPcmSegment: (pcm16) => configRef.current.onPcmSegment(pcm16),
+      onVolumeChange: (nextVolume) => {
+        setVolume(nextVolume);
+        configRef.current.onVolumeChange?.(nextVolume);
+      },
+      onPausedChange: (nextPaused) => configRef.current.onPausedChange?.(nextPaused),
+      onError: (error) => configRef.current.onError?.(error),
+      onInterruption: () => configRef.current.onInterruption?.(),
+      onCaptureLive: () => configRef.current.onCaptureLive?.(),
+    });
+    return controllerRef.current;
+  }, []);
+
+  useEffect(
+    () => () => {
+      const controller = controllerRef.current;
+      controllerRef.current = null;
+      void controller?.destroy().catch((err) => {
+        configRef.current.onError?.(toError(err));
+      });
+    },
+    [],
+  );
+
+  const start = useCallback(async () => {
+    await getController().start();
+  }, [getController]);
+  const stop = useCallback(async (options?: DictationAudioSourceStopOptions) => {
+    await controllerRef.current?.stop(options);
+  }, []);
+
+  return { start, stop, volume };
+}
 
 export type DictationRecordingStatus = "idle" | "recording" | "failed";
 
@@ -65,14 +126,6 @@ export function useDictationRecording(
   const { targetKey, muteAudioWhileDictating = false, onError } = options;
   const muteAudioWhileDictatingRef = useRef(muteAudioWhileDictating);
   muteAudioWhileDictatingRef.current = muteAudioWhileDictating;
-  const muteControllerRef = useRef<ReturnType<typeof createDictationMuteController> | null>(null);
-  if (!muteControllerRef.current) {
-    muteControllerRef.current = createDictationMuteController({
-      outputMute: defaultOutputMute,
-      isEnabled: () => muteAudioWhileDictatingRef.current,
-    });
-  }
-  useEffect(() => () => muteControllerRef.current?.release(), []);
   const [isRecording, setIsRecording] = useState(false);
   const [duration, setDuration] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -136,7 +189,7 @@ export function useDictationRecording(
     [clearSegments, stopRecording],
   );
 
-  const audio = useDictationAudioSource({
+  const audio = useDictationCaptureSource({
     onPcmSegment: (segment) => {
       const samples = decodePcm16Segment(segment);
       if (samples.length === 0) {
@@ -148,24 +201,21 @@ export function useDictationRecording(
       onErrorRef.current?.(err);
     },
     onInterruption: () => {
-      muteControllerRef.current?.handleInterruption(() =>
-        finishFailedRecording(
-          new Error("Dictation was interrupted by another audio source."),
-          "Recording interrupted",
-        ),
+      finishFailedRecording(
+        new Error("Dictation was interrupted by another audio source."),
+        "Recording interrupted",
       );
     },
+    onCaptureLive: () => {
+      if (!muteAudioWhileDictatingRef.current || !defaultOutputMute.isSupported) {
+        return undefined;
+      }
+      const lease = defaultOutputMute.acquire();
+      return () => lease.release();
+    },
   });
-  const { start: rawStartAudio, stop: rawStopAudio } = audio;
-  const startAudio = useCallback(
-    () => muteControllerRef.current!.start(rawStartAudio),
-    [rawStartAudio],
-  );
-  const stopAudio = useCallback(
-    (stopOptions?: DictationAudioSourceStopOptions) =>
-      muteControllerRef.current!.stop(() => rawStopAudio(stopOptions)),
-    [rawStopAudio],
-  );
+  const startAudio = audio.start;
+  const stopAudio = audio.stop;
 
   const start = useCallback(async () => {
     if (actionGateRef.current || isRecordingRef.current) {

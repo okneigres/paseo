@@ -8,12 +8,13 @@ import { parsePcm16Wav } from "@/utils/pcm16-wav";
 
 const start = vi.fn(async () => undefined);
 const stop = vi.fn(async () => undefined);
+const destroy = vi.fn(async () => undefined);
 let capture: { onPcmSegment: (segment: Uint8Array) => void } | null = null;
 
-vi.mock("@/hooks/use-dictation-audio-source", () => ({
-  useDictationAudioSource: (options: { onPcmSegment: (segment: Uint8Array) => void }) => {
+vi.mock("@/dictation/audio-source", () => ({
+  createDictationAudioSource: (options: { onPcmSegment: (segment: Uint8Array) => void }) => {
     capture = options;
-    return { start, stop, volume: 0.5, isPaused: false };
+    return { start, stop, destroy, getVolume: () => 0.5, isPaused: () => false };
   },
 }));
 
@@ -30,6 +31,7 @@ describe("useDictationRecording", () => {
   beforeEach(() => {
     start.mockClear();
     stop.mockClear();
+    destroy.mockClear();
     capture = null;
   });
 

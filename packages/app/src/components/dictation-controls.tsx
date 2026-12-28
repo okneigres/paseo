@@ -1,7 +1,7 @@
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
-import { useMemo } from "react";
-import { View, Text, Pressable } from "react-native";
-import { StyleSheet, useUnistyles } from "react-native-unistyles";
+import { PressHighlight } from "@/components/ui/press-highlight";
+import { View, Text } from "react-native";
+import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import X from "lucide-react-native/icons/x";
 import RefreshCcw from "lucide-react-native/icons/refresh-ccw";
 import Paperclip from "lucide-react-native/icons/paperclip";
@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import { VolumeMeter } from "./volume-meter";
 import { FOOTER_HEIGHT } from "@/constants/layout";
 import type { DictationRecordingStatus } from "@/hooks/use-dictation-recording";
+import type { Theme } from "@/styles/theme";
 
 interface DictationControlsProps {
   volume: number;
@@ -23,6 +24,24 @@ interface DictationControlsProps {
   onDiscard?: () => void;
   disabled?: boolean;
 }
+
+const accentForegroundColorMapping = (theme: Theme) => ({
+  color: theme.colors.accentForeground,
+});
+const accentForegroundIconProps = (theme: Theme) => ({
+  color: theme.colors.accentForeground,
+  size: theme.iconSize.lg,
+});
+const accentIconProps = (theme: Theme) => ({
+  color: theme.colors.accent,
+  size: theme.iconSize.lg,
+});
+
+const ThemedX = withUnistyles(X);
+const ThemedRefreshCcw = withUnistyles(RefreshCcw);
+const ThemedPaperclip = withUnistyles(Paperclip);
+const ThemedVolumeMeter = withUnistyles(VolumeMeter);
+const ThemedLoadingSpinner = withUnistyles(LoadingSpinner);
 
 function formatDuration(seconds: number): string {
   const mins = Math.floor(seconds / 60);
@@ -42,66 +61,44 @@ export function DictationOverlay({
   onRetry,
   onDiscard,
 }: Omit<DictationControlsProps, "onStart" | "disabled"> & { errorText?: string }) {
-  const { theme } = useUnistyles();
   const { t } = useTranslation();
   const isFailed = status === "failed";
   const showActiveState = isRecording || isProcessing || isFailed;
   const actionsDisabled = isProcessing;
   const handleCancel = isFailed && onDiscard ? onDiscard : onCancel;
 
-  const containerStyle = useMemo(
-    () => [overlayStyles.container, { backgroundColor: theme.colors.accent }],
-    [theme.colors.accent],
-  );
-  const overlayCancelButtonStyle = useMemo(
-    () => [
-      overlayStyles.cancelButton,
-      actionsDisabled && !isFailed && overlayStyles.buttonDisabled,
-    ],
-    [actionsDisabled, isFailed],
-  );
-  const overlayTimerTextStyle = useMemo(
-    () => [overlayStyles.timerText, { color: theme.colors.accentForeground }],
-    [theme.colors.accentForeground],
-  );
-  const overlayTranscriptTextStyle = useMemo(
-    () => [overlayStyles.transcriptText, { color: theme.colors.accentForeground, opacity: 0.95 }],
-    [theme.colors.accentForeground],
-  );
-  const overlayRetryButtonStyle = useMemo(
-    () => [overlayStyles.actionButton, { backgroundColor: theme.colors.accentForeground }],
-    [theme.colors.accentForeground],
-  );
-
   if (!showActiveState) {
     return null;
   }
 
   return (
-    <View style={containerStyle}>
-      <Pressable
+    <View style={overlayStyles.container}>
+      <PressHighlight
         onPress={handleCancel}
         disabled={actionsDisabled && !isFailed}
         accessibilityRole="button"
         accessibilityLabel={t("message.dictation.cancel")}
-        style={overlayCancelButtonStyle}
+        style={[
+          overlayStyles.cancelButton,
+          actionsDisabled && !isFailed && overlayStyles.buttonDisabled,
+        ]}
       >
-        <X size={theme.iconSize.lg} color={theme.colors.accentForeground} strokeWidth={2.5} />
-      </Pressable>
+        <ThemedX uniProps={accentForegroundIconProps} strokeWidth={2.5} />
+      </PressHighlight>
 
       <View style={overlayStyles.centerContainer}>
         <View style={overlayStyles.meterRow}>
-          <VolumeMeter
+          <ThemedVolumeMeter
             volume={volume}
             isMuted={false}
             isSpeaking={false}
             orientation="horizontal"
-            color={theme.colors.accentForeground}
+            uniProps={accentForegroundColorMapping}
           />
-          <Text style={overlayTimerTextStyle}>{formatDuration(duration)}</Text>
+          <Text style={overlayStyles.timerText}>{formatDuration(duration)}</Text>
         </View>
         {isFailed ? (
-          <Text numberOfLines={2} style={overlayTranscriptTextStyle}>
+          <Text numberOfLines={2} style={overlayStyles.transcriptText}>
             {errorText
               ? t("message.dictation.failed", { error: errorText })
               : t("message.dictation.failedRetry")}
@@ -112,32 +109,28 @@ export function DictationOverlay({
       <View style={overlayStyles.actionButtonsContainer}>
         {actionsDisabled ? (
           <View style={overlayStyles.loadingContainer}>
-            <LoadingSpinner size="small" color={theme.colors.accentForeground} />
+            <ThemedLoadingSpinner size="small" uniProps={accentForegroundColorMapping} />
           </View>
         ) : null}
         {!actionsDisabled && isFailed ? (
-          <Pressable
+          <PressHighlight
             onPress={onRetry}
             accessibilityRole="button"
             accessibilityLabel={t("message.dictation.retry")}
-            style={overlayRetryButtonStyle}
+            style={overlayStyles.retryButton}
           >
-            <RefreshCcw size={theme.iconSize.lg} color={theme.colors.accent} strokeWidth={2.5} />
-          </Pressable>
+            <ThemedRefreshCcw uniProps={accentIconProps} strokeWidth={2.5} />
+          </PressHighlight>
         ) : null}
         {!actionsDisabled && !isFailed ? (
-          <Pressable
+          <PressHighlight
             onPress={onAttach}
             accessibilityRole="button"
             accessibilityLabel={t("message.dictation.attach")}
-            style={[overlayStyles.actionButton, OVERLAY_ACCEPT_BUTTON_BG]}
+            style={overlayStyles.actionButton}
           >
-            <Paperclip
-              size={theme.iconSize.lg}
-              color={theme.colors.accentForeground}
-              strokeWidth={2.5}
-            />
-          </Pressable>
+            <ThemedPaperclip uniProps={accentForegroundIconProps} strokeWidth={2.5} />
+          </PressHighlight>
         ) : null}
       </View>
     </View>
@@ -157,6 +150,7 @@ const overlayStyles = StyleSheet.create((theme) => ({
     paddingHorizontal: theme.spacing[4],
     paddingVertical: OVERLAY_VERTICAL_PADDING,
     height: FOOTER_HEIGHT,
+    backgroundColor: theme.colors.accent,
   },
   cancelButton: {
     width: OVERLAY_BUTTON_SIZE,
@@ -183,13 +177,15 @@ const overlayStyles = StyleSheet.create((theme) => ({
     fontSize: theme.fontSize.lg,
     fontWeight: theme.fontWeight.semibold,
     fontVariant: ["tabular-nums"],
+    color: theme.colors.accentForeground,
   },
   transcriptText: {
     fontSize: theme.fontSize.base,
     fontWeight: theme.fontWeight.normal,
     textAlign: "center",
     paddingHorizontal: theme.spacing[2],
-    opacity: 0.9,
+    opacity: 0.95,
+    color: theme.colors.accentForeground,
   },
   actionButtonsContainer: {
     flexDirection: "row",
@@ -200,6 +196,15 @@ const overlayStyles = StyleSheet.create((theme) => ({
     width: OVERLAY_BUTTON_SIZE,
     height: OVERLAY_BUTTON_SIZE,
     borderRadius: theme.borderRadius.full,
+    backgroundColor: "rgba(255, 255, 255, 0.25)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  retryButton: {
+    width: OVERLAY_BUTTON_SIZE,
+    height: OVERLAY_BUTTON_SIZE,
+    borderRadius: theme.borderRadius.full,
+    backgroundColor: theme.colors.accentForeground,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -213,5 +218,3 @@ const overlayStyles = StyleSheet.create((theme) => ({
     justifyContent: "center",
   },
 }));
-
-const OVERLAY_ACCEPT_BUTTON_BG = { backgroundColor: "rgba(255, 255, 255, 0.25)" };

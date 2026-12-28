@@ -1,11 +1,6 @@
-import { memo, useCallback, useMemo, useState, type Ref } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  Text,
-  View,
-  type GestureResponderEvent,
-  type PressableStateCallbackType,
-} from "react-native";
+import { Text, View, type PressableStateCallbackType } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import MoreVertical from "lucide-react-native/icons/ellipsis-vertical";
 import Pencil from "lucide-react-native/icons/pencil";
@@ -20,9 +15,9 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { PressHighlight } from "@/components/ui/press-highlight";
 import { isWeb } from "@/constants/platform";
-import { useLongPressDragInteraction } from "@/components/sidebar/use-long-press-drag-interaction";
-import type { DraggableListDragHandleProps } from "@/components/draggable-list.types";
+import { DragHandle } from "@/dnd";
 import type { SidebarSeparator } from "@/stores/sidebar-separators-store";
+import { useSidebarDragPressGuard } from "./workspaces/internal/sidebar-drag-sequence";
 import type { Theme } from "@/styles/theme";
 
 const foregroundMutedColorMapping = (theme: Theme) => ({ color: theme.colors.foregroundMuted });
@@ -54,16 +49,14 @@ function renderKebabTriggerIcon({ hovered }: { hovered?: boolean }) {
  */
 export const SidebarSeparatorRow = memo(function SidebarSeparatorRow({
   separator,
-  drag,
+  draggable = false,
   isDragging = false,
-  dragHandleProps,
   onRename,
   onRemove,
 }: {
   separator: SidebarSeparator;
-  drag?: () => void;
+  draggable?: boolean;
   isDragging?: boolean;
-  dragHandleProps?: DraggableListDragHandleProps;
   onRename: (id: string, label: string) => void;
   onRemove: (id: string) => void;
 }) {
@@ -71,36 +64,21 @@ export const SidebarSeparatorRow = memo(function SidebarSeparatorRow({
   const [isHovered, setIsHovered] = useState(false);
   const [isPressed, setIsPressed] = useState(false);
   const [isRenameOpen, setIsRenameOpen] = useState(false);
-  const interaction = useLongPressDragInteraction({ drag: drag ?? noop, menuController: null });
-  const {
-    role: _dragRole,
-    tabIndex: _dragTabIndex,
-    "aria-roledescription": _dragRoleDescription,
-    ...dragAttributes
-  } = dragHandleProps?.attributes ?? {};
+  const { onPressIn: handleDragPressIn, consumeDidDrag } = useSidebarDragPressGuard(isDragging);
 
   const handlePress = useCallback(() => {
-    if (interaction.didLongPressRef.current) {
-      interaction.didLongPressRef.current = false;
-      return;
-    }
+    if (consumeDidDrag()) return;
     setIsRenameOpen(true);
-  }, [interaction.didLongPressRef]);
-  const handlePressIn = useCallback(
-    (event: GestureResponderEvent) => {
-      setIsPressed(true);
-      if (drag) {
-        interaction.handlePressIn(event);
-      }
-    },
-    [drag, interaction],
-  );
+  }, [consumeDidDrag]);
+  const handlePressIn = useCallback(() => {
+    setIsPressed(true);
+    if (draggable) {
+      handleDragPressIn();
+    }
+  }, [draggable, handleDragPressIn]);
   const handlePressOut = useCallback(() => {
     setIsPressed(false);
-    if (drag) {
-      interaction.handlePressOut();
-    }
-  }, [drag, interaction]);
+  }, []);
   const handleSubmitRename = useCallback(
     (label: string) => {
       onRename(separator.id, label);
@@ -138,71 +116,71 @@ export const SidebarSeparatorRow = memo(function SidebarSeparatorRow({
     [separator.label, t],
   );
 
+  const rowTrigger = (
+    <View onPointerEnter={handlePointerEnter} onPointerLeave={handlePointerLeave}>
+      <PressHighlight
+        accessibilityRole={isWeb ? undefined : "button"}
+        accessibilityLabel={label}
+        style={rowStyle}
+        highlightStyle={styles.rowPressed}
+        onPressIn={handlePressIn}
+        onPressOut={handlePressOut}
+        onPress={handlePress}
+        testID={`sidebar-separator-row-${separator.id}`}
+      >
+        <View style={styles.leadingSlot}>
+          <ThemedSeparatorHorizontal size={14} uniProps={foregroundMutedColorMapping} />
+        </View>
+        <Text style={styles.label} numberOfLines={1}>
+          {label}
+        </Text>
+        <View style={styles.rule} />
+        <View style={!isHovered && styles.kebabHidden} pointerEvents={isHovered ? "auto" : "none"}>
+          <DropdownMenu compactMode="sheet">
+            <DropdownMenuTrigger
+              hitSlop={8}
+              style={styles.kebab}
+              accessibilityRole={isWeb ? undefined : "button"}
+              accessibilityLabel={t("sidebar.separator.actions.menu")}
+              testID={`sidebar-separator-kebab-${separator.id}`}
+            >
+              {renderKebabTriggerIcon}
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              align="end"
+              width={220}
+              sheetTitle={t("sidebar.separator.actions.menu")}
+            >
+              <DropdownMenuItem
+                leading={renameLeadingIcon}
+                testID={`sidebar-separator-rename-${separator.id}`}
+                onSelect={handleOpenRename}
+              >
+                {t("sidebar.separator.actions.rename")}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                leading={removeLeadingIcon}
+                testID={`sidebar-separator-remove-${separator.id}`}
+                onSelect={handleRemove}
+              >
+                {t("sidebar.separator.actions.remove")}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </View>
+      </PressHighlight>
+    </View>
+  );
+
+  const trigger = draggable ? (
+    <DragHandle variant="container">{rowTrigger}</DragHandle>
+  ) : (
+    rowTrigger
+  );
+
   return (
     <>
-      <View
-        {...dragAttributes}
-        {...dragHandleProps?.listeners}
-        ref={dragHandleProps?.setActivatorNodeRef as unknown as Ref<View>}
-        onPointerEnter={handlePointerEnter}
-        onPointerLeave={handlePointerLeave}
-      >
-        <PressHighlight
-          accessibilityRole={isWeb ? undefined : "button"}
-          accessibilityLabel={label}
-          style={rowStyle}
-          highlightStyle={styles.rowPressed}
-          onPressIn={handlePressIn}
-          onTouchMove={drag ? interaction.handleTouchMove : undefined}
-          onPressOut={handlePressOut}
-          onPress={handlePress}
-          testID={`sidebar-separator-row-${separator.id}`}
-        >
-          <View style={styles.leadingSlot}>
-            <ThemedSeparatorHorizontal size={14} uniProps={foregroundMutedColorMapping} />
-          </View>
-          <Text style={styles.label} numberOfLines={1}>
-            {label}
-          </Text>
-          <View style={styles.rule} />
-          <View
-            style={!isHovered && styles.kebabHidden}
-            pointerEvents={isHovered ? "auto" : "none"}
-          >
-            <DropdownMenu compactMode="sheet">
-              <DropdownMenuTrigger
-                hitSlop={8}
-                style={styles.kebab}
-                accessibilityRole={isWeb ? undefined : "button"}
-                accessibilityLabel={t("sidebar.separator.actions.menu")}
-                testID={`sidebar-separator-kebab-${separator.id}`}
-              >
-                {renderKebabTriggerIcon}
-              </DropdownMenuTrigger>
-              <DropdownMenuContent
-                align="end"
-                width={220}
-                sheetTitle={t("sidebar.separator.actions.menu")}
-              >
-                <DropdownMenuItem
-                  leading={renameLeadingIcon}
-                  testID={`sidebar-separator-rename-${separator.id}`}
-                  onSelect={handleOpenRename}
-                >
-                  {t("sidebar.separator.actions.rename")}
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  leading={removeLeadingIcon}
-                  testID={`sidebar-separator-remove-${separator.id}`}
-                  onSelect={handleRemove}
-                >
-                  {t("sidebar.separator.actions.remove")}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </View>
-        </PressHighlight>
-      </View>
+      {trigger}
       <AdaptiveRenameModal
         visible={isRenameOpen}
         title={t("sidebar.separator.renameTitle")}
@@ -215,8 +193,6 @@ export const SidebarSeparatorRow = memo(function SidebarSeparatorRow({
     </>
   );
 });
-
-function noop() {}
 
 const styles = StyleSheet.create((theme) => ({
   // Kept in step with `workspaceRow` in sidebar-workspace-list.tsx: a separator sits in the same

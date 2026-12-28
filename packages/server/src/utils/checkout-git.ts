@@ -84,6 +84,7 @@ import {
   readGitWorktreeDirtyState,
 } from "./git-status-v2.js";
 import { runGitCommand, runGitWithLiteralPaths, type RunGitCommand } from "./run-git-command.js";
+import { runGitRepositoryOperation } from "./git-repository-queue.js";
 import { readGitFileContents, readGitFileContentAtRef } from "./git-file-contents.js";
 import {
   isPaseoOwnedWorktreeCwd,
@@ -610,7 +611,13 @@ export interface CheckoutResolvedBranchInput {
   context?: CheckoutContext;
 }
 
-export async function checkoutResolvedBranch(
+export function checkoutResolvedBranch(
+  input: CheckoutResolvedBranchInput,
+): Promise<CheckoutExistingBranchResult> {
+  return runGitRepositoryOperation(input.cwd, () => checkoutResolvedBranchUnqueued(input));
+}
+
+async function checkoutResolvedBranchUnqueued(
   input: CheckoutResolvedBranchInput,
 ): Promise<CheckoutExistingBranchResult> {
   const { cwd, resolution, context } = input;
@@ -1107,6 +1114,8 @@ export type CheckoutSnapshotFacts =
       metadataStatStamp?: string;
       branchRemoteName: string | null;
       branchMergeRef: string | null;
+      /** Configured remotes this checkout reads from: its upstream's and its base's. */
+      fetchRemotes: readonly string[];
       upstreamStatus: UpstreamStatus;
       // Where Push sends the current branch. Null when Push has nowhere to send it.
       pushTarget: PushTarget | null;
@@ -1458,7 +1467,15 @@ export async function localBranchExists(cwd: string, branchName: string): Promis
   return doesGitRefExist(cwd, `refs/heads/${branchName}`);
 }
 
-export async function renameCurrentBranch(
+export function renameCurrentBranch(
+  cwd: string,
+  newName: string,
+  context?: CheckoutContext,
+): Promise<{ previousBranch: string | null; currentBranch: string | null }> {
+  return runGitRepositoryOperation(cwd, () => renameCurrentBranchUnqueued(cwd, newName, context));
+}
+
+async function renameCurrentBranchUnqueued(
   cwd: string,
   newName: string,
   context?: CheckoutContext,
@@ -1922,46 +1939,18 @@ export async function resolveAbsoluteGitDir(
   }
 }
 
-async function abortGitPullConflictState(cwd: string, context?: CheckoutContext): Promise<void> {
-  const gitDir = await resolveAbsoluteGitDir(cwd, context);
-  if (!gitDir) {
-    return;
-  }
-  const runGit = getRunGitCommand(context);
-
-  const mergeHeadPath = resolve(gitDir, "MERGE_HEAD");
-  const rebaseMergePath = resolve(gitDir, "rebase-merge");
-  const rebaseApplyPath = resolve(gitDir, "rebase-apply");
-
-  if (
-    await access(mergeHeadPath).then(
-      () => true,
-      () => false,
-    )
-  ) {
+async function readPullOperation(gitDir: string): Promise<"merge" | "rebase" | "git am" | null> {
+  // Replaying a merge during a rebase can leave both markers. Abort the enclosing rebase.
+  for (const marker of ["rebase-merge", "rebase-apply/applying", "rebase-apply", "MERGE_HEAD"]) {
     try {
-      await runGit(["merge", "--abort"], { cwd, timeout: 120_000 });
-    } catch {
-      // ignore
+      await access(resolve(gitDir, marker));
+      if (marker === "rebase-apply/applying") return "git am";
+      return marker === "MERGE_HEAD" ? "merge" : "rebase";
+    } catch (error) {
+      if (!(error instanceof Error) || !("code" in error) || error.code !== "ENOENT") throw error;
     }
   }
-
-  if (
-    (await access(rebaseMergePath).then(
-      () => true,
-      () => false,
-    )) ||
-    (await access(rebaseApplyPath).then(
-      () => true,
-      () => false,
-    ))
-  ) {
-    try {
-      await runGit(["rebase", "--abort"], { cwd, timeout: 120_000 });
-    } catch {
-      // ignore
-    }
-  }
+  return null;
 }
 
 // Tags and commits stand for no branch. Legacy metadata and callers name a branch bare.
@@ -2942,6 +2931,21 @@ async function readCheckoutRefs(input: {
   };
 }
 
+function resolveFetchRemotes(input: {
+  branchRemoteName: string | null;
+  branchMergeRef: string | null;
+  configuredRemotes: readonly string[];
+  baseRemotes: readonly string[];
+}): string[] {
+  const { branchRemoteName, branchMergeRef, configuredRemotes, baseRemotes } = input;
+  const remotes = new Set(baseRemotes);
+  // A local-branch upstream is "." and a URL upstream has no tracking refs; neither is configured.
+  if (branchRemoteName && branchMergeRef && configuredRemotes.includes(branchRemoteName)) {
+    remotes.add(branchRemoteName);
+  }
+  return [...remotes];
+}
+
 async function collectCheckoutSnapshotFacts(
   cwd: string,
   context: CheckoutContext,
@@ -3033,6 +3037,7 @@ async function collectCheckoutSnapshotFacts(
   }
 
   const { defaultBaseRef, baseRef: resolvedBaseRef, baseRefBranch } = baseResolution;
+  const { configuredRemotes, baseRemotes } = baseResolution;
 
   let comparisonBaseRef = baseResolution.comparisonBaseRef;
   let comparisonBaseOid = baseResolution.comparisonBaseOid;
@@ -3123,6 +3128,12 @@ async function collectCheckoutSnapshotFacts(
     metadataStatStamp,
     branchRemoteName,
     branchMergeRef,
+    fetchRemotes: resolveFetchRemotes({
+      branchRemoteName,
+      branchMergeRef,
+      configuredRemotes,
+      baseRemotes,
+    }),
     upstreamStatus,
     pushTarget: pushTargetOrNull(await pushTargetPromise),
     pullRequestLookupTarget,
@@ -5052,7 +5063,15 @@ async function readCheckoutDiff(
   return { diff: diffText };
 }
 
-export async function commitChanges(
+export function commitChanges(
+  cwd: string,
+  options: { message: string; addAll?: boolean },
+  context?: CheckoutContext,
+): Promise<void> {
+  return runGitRepositoryOperation(cwd, () => commitChangesUnqueued(cwd, options, context));
+}
+
+async function commitChangesUnqueued(
   cwd: string,
   options: { message: string; addAll?: boolean },
   context?: CheckoutContext,
@@ -5065,6 +5084,38 @@ export async function commitChanges(
   await runGit(["commit", "-m", options.message], {
     cwd,
     timeout: 120_000,
+  });
+}
+
+export function createAndSwitchBranch(
+  cwd: string,
+  options: { newBranchName: string; baseBranch: string },
+  context?: CheckoutContext,
+): Promise<void> {
+  // --no-track: a branch we create is not a continuation of its base, so it gets no
+  // upstream. Without it git hands the new branch `origin/<base>` whenever the base is a
+  // remote-tracking ref or branch.autoSetupMerge asks for inheritance, and every later
+  // push then reads that upstream and lands the work on the default branch. The worktree
+  // path makes the same promise with `git worktree add -b <branch> --no-track <base>`.
+  const args = ["checkout", "-b", options.newBranchName, "--no-track", options.baseBranch];
+  return runGitRepositoryOperation(cwd, async () => {
+    await getRunGitCommand(context)(args, { cwd, timeout: 120_000 });
+  });
+}
+
+export function pushStash(cwd: string, message: string, context?: CheckoutContext): Promise<void> {
+  const args = ["stash", "push", "--include-untracked", "-m", message];
+  return runGitRepositoryOperation(cwd, async () => {
+    await getRunGitCommand(context)(args, { cwd, timeout: 120_000 });
+  });
+}
+
+export function popStash(cwd: string, index: number, context?: CheckoutContext): Promise<void> {
+  return runGitRepositoryOperation(cwd, async () => {
+    await getRunGitCommand(context)(["stash", "pop", `stash@{${index}}`], {
+      cwd,
+      timeout: 120_000,
+    });
   });
 }
 
@@ -5119,7 +5170,15 @@ async function checkDiscardDeletions(
   }
 }
 
-export async function discardChanges(
+export function discardChanges(
+  cwd: string,
+  pathspecs: string[],
+  context?: CheckoutContext,
+): Promise<void> {
+  return runGitRepositoryOperation(cwd, () => discardChangesUnqueued(cwd, pathspecs, context));
+}
+
+async function discardChangesUnqueued(
   cwd: string,
   pathspecs: string[],
   context?: CheckoutContext,
@@ -5259,7 +5318,15 @@ async function detectAndThrowMergeToBaseConflict(
   }
 }
 
-export async function mergeToBase(
+export function mergeToBase(
+  cwd: string,
+  options: MergeToBaseOptions = {},
+  context?: CheckoutContext,
+): Promise<string> {
+  return runGitRepositoryOperation(cwd, () => mergeToBaseUnqueued(cwd, options, context));
+}
+
+async function mergeToBaseUnqueued(
   cwd: string,
   options: MergeToBaseOptions = {},
   context?: CheckoutContext,
@@ -5332,7 +5399,15 @@ export async function mergeToBase(
   return operationCwd;
 }
 
-export async function mergeFromBase(
+export function mergeFromBase(
+  cwd: string,
+  options: MergeFromBaseOptions = {},
+  context?: CheckoutContext,
+): Promise<void> {
+  return runGitRepositoryOperation(cwd, () => mergeFromBaseUnqueued(cwd, options, context));
+}
+
+async function mergeFromBaseUnqueued(
   cwd: string,
   options: MergeFromBaseOptions = {},
   context?: CheckoutContext,
@@ -5443,13 +5518,29 @@ async function detectAndThrowMergeFromBaseConflict(
   }
 }
 
-export async function pullCurrentBranch(
+export function pullCurrentBranch(
   cwd: string,
   forgeService?: ForgeService,
   context?: CheckoutContext,
 ): Promise<void> {
-  await requireGitRepo(cwd, context);
-  const currentBranch = await getCurrentBranch(cwd, context);
+  return runGitRepositoryOperation(cwd, () =>
+    pullCurrentBranchUnqueued(cwd, forgeService, context),
+  );
+}
+
+async function pullCurrentBranchUnqueued(
+  cwd: string,
+  forgeService?: ForgeService,
+  context?: CheckoutContext,
+): Promise<void> {
+  const gitDir = await resolveAbsoluteGitDir(cwd, context);
+  if (!gitDir) throw new NotGitRepoError(cwd);
+  // Pull failure cleanup must never abort a merge or rebase the user started.
+  const pending = await readPullOperation(gitDir);
+  if (pending) {
+    throw new Error(`Finish or abort the current ${pending} before pulling.`);
+  }
+  const currentBranch = await getCurrentBranch(cwd, context, gitDir);
   if (!currentBranch || currentBranch === "HEAD") {
     throw new Error("Unable to determine current branch for pull");
   }
@@ -5459,7 +5550,12 @@ export async function pullCurrentBranch(
     await getRunGitCommand(context)(["pull"], { cwd, timeout: 120_000 });
     forgeService?.invalidate({ cwd });
   } catch (error) {
-    await abortGitPullConflictState(cwd, context);
+    const operation = await readPullOperation(gitDir).catch(() => null);
+    if (operation === "merge" || operation === "rebase") {
+      await getRunGitCommand(context)([operation, "--abort"], { cwd, timeout: 120_000 }).catch(
+        () => undefined,
+      );
+    }
     throw error;
   }
 }
@@ -5474,7 +5570,17 @@ function resolvePullRemote(
   return branchMergeRef === null ? null : branchRemoteName;
 }
 
-export async function pushCurrentBranch(
+export function pushCurrentBranch(
+  cwd: string,
+  forgeService?: ForgeService,
+  context?: CheckoutContext,
+): Promise<void> {
+  return runGitRepositoryOperation(cwd, () =>
+    pushCurrentBranchUnqueued(cwd, forgeService, context),
+  );
+}
+
+async function pushCurrentBranchUnqueued(
   cwd: string,
   forgeService?: ForgeService,
   context?: CheckoutContext,
@@ -5873,7 +5979,9 @@ export async function createPullRequest(
   // adapter still fails after the push, retrying is safe — the non-force push
   // of the head branch is idempotent.
   const headRef = localBranchRef(head);
-  await runGitCommand(["push", "-u", "origin", headRef], { cwd, timeout: 120_000 });
+  await runGitRepositoryOperation(cwd, () =>
+    runGitCommand(["push", "-u", "origin", headRef], { cwd, timeout: 120_000 }),
+  );
 
   const result = await forgeService.createPullRequest({
     cwd,
