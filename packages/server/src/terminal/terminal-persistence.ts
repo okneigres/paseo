@@ -133,10 +133,15 @@ export async function forgetPersistedTerminals(paseoHome: string): Promise<void>
 
 export const TERMINALS_FILE = "terminals.json";
 
+export interface PersistedTerminalManager extends DaemonTerminalManager {
+  /** Restores recorded terminals once the worker launch has been requested. */
+  restorePersistedTerminals(): Promise<void>;
+}
+
 export function withTerminalPersistence(
   inner: DaemonTerminalManager,
   options: TerminalPersistenceOptions,
-): DaemonTerminalManager {
+): PersistedTerminalManager {
   const { path, logger } = options;
   const entries = new Map<string, PersistedTerminal>();
   const watched = new Map<string, () => void>();
@@ -251,47 +256,52 @@ export function withTerminalPersistence(
 
   // startWorkerTerminalManager has already adopted what a live worker still runs; recreate only
   // the recorded terminals it does not have.
-  const restored = (async () => {
-    const recorded = await readPersistedTerminals(path);
-    let recreated = 0;
-    for (const entry of recorded) {
-      if (inner.getTerminal(entry.id)) {
-        entries.set(entry.id, entry);
-        watchHistory(entry.id);
-        continue;
+  let restored: Promise<void> | null = null;
+  function ensureRestored(): Promise<void> {
+    restored ??= (async () => {
+      const recorded = await readPersistedTerminals(path);
+      let recreated = 0;
+      for (const entry of recorded) {
+        if (inner.getTerminal(entry.id)) {
+          entries.set(entry.id, entry);
+          watchHistory(entry.id);
+          continue;
+        }
+        const history = await readHistory(path, entry.id);
+        try {
+          await inner.createTerminal({
+            id: entry.id,
+            cwd: entry.cwd,
+            workspaceId: entry.workspaceId,
+            name: entry.name,
+            ...(entry.title ? { title: entry.title } : {}),
+            ...(history ? { initialOutput: history } : {}),
+          });
+          entries.set(entry.id, entry);
+          recreated += 1;
+        } catch (error) {
+          logger?.warn({ err: error, terminalId: entry.id }, "Failed to restore terminal");
+        }
       }
-      const history = await readHistory(path, entry.id);
-      try {
-        await inner.createTerminal({
-          id: entry.id,
-          cwd: entry.cwd,
-          workspaceId: entry.workspaceId,
-          name: entry.name,
-          ...(entry.title ? { title: entry.title } : {}),
-          ...(history ? { initialOutput: history } : {}),
-        });
-        entries.set(entry.id, entry);
-        recreated += 1;
-      } catch (error) {
-        logger?.warn({ err: error, terminalId: entry.id }, "Failed to restore terminal");
+      frozen = false;
+      for (const id of entries.keys()) watchHistory(id);
+      await save();
+      if (recreated > 0) {
+        logger?.info({ recreated, recorded: recorded.length }, "Restored terminals after restart");
       }
-    }
-    frozen = false;
-    for (const id of entries.keys()) watchHistory(id);
-    await save();
-    if (recreated > 0) {
-      logger?.info({ recreated, recorded: recorded.length }, "Restored terminals after restart");
-    }
-  })();
+    })();
+    return restored;
+  }
 
   return {
     ...inner,
+    restorePersistedTerminals: ensureRestored,
     async getTerminals(cwd, queryOptions) {
-      await restored;
+      await ensureRestored();
       return inner.getTerminals(cwd, queryOptions);
     },
     async createTerminal(createOptions) {
-      await restored;
+      await ensureRestored();
       return inner.createTerminal(createOptions);
     },
     async detach(detachOptions) {

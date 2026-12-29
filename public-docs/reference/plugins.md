@@ -1431,6 +1431,8 @@ Declarative `open` targets require no client entry:
 - `{ type: "workspace", workspaceId: string }` opens the workspace.
 - `{ type: "screen", screenId: string, params?: Record<string, string> }` opens your plugin's screen with URL params.
 
+On a host shared by several people, the `open` target also decides who is notified. An `agent` or `workspace` target reaches only the people who can open it. A notification with a `screen` target or no target is not sent to people limited to certain projects, workspaces, or folders.
+
 Deduplication and rate limits apply per scope. A notification with an `agent` target counts against that agent. Every other notification counts against your plugin. Two agents can send the same `key`, and one agent's burst does not limit another. All of your agent-targeted notifications also share a ceiling: a burst of 60, refilling 1 every second.
 
 `server.notifications.send()` resolves to one of:
@@ -6019,6 +6021,12 @@ Mark an installed, running plugin as required when the daemon must not run witho
 launch-wrap sandbox plugin. Open the plugin's three-dot menu under **Settings → Plugins** and
 toggle **Required**, run `paseo plugin require <id>`, or add `"required": true` to its entry under
 `plugins` in `config.json`.
+
+To install and require a plugin in one step, run `paseo plugin install <source> --require`. A host
+that cannot require plugins rejects the command before installing anything. If the plugin installs
+but cannot be marked required, for example because `pluginsEnabled` is not `true`, the command exits
+with code `1` and leaves the plugin installed. Fix the reported cause, then run
+`paseo plugin require <id>`.
 
 - **Startup**: The daemon refuses to start if `pluginsEnabled` is not `true` or if any enabled
   required plugin fails to compile, load, or initialize. Schedules wait for plugins to start before

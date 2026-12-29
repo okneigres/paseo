@@ -37,6 +37,7 @@ import {
   useSidebarWorkspaceTrailing,
   type SidebarWorkspaceTrailing,
 } from "@/components/sidebar/workspace-trailing";
+import { useViewportWindowHold } from "@/components/viewport-window";
 import { useIsCompactFormFactor } from "@/constants/layout";
 import { showsSidebarServiceStatus } from "@/constants/presentation";
 import { DragHandle } from "@/dnd";
@@ -133,6 +134,7 @@ function SidebarWorkspaceRowBound({
     canPin,
     onToggleWorkspacePin,
   });
+  useViewportWindowHold(rename.isRenaming || actions.isArchiving);
 
   const handleOpen = useCallback(() => {
     openWorkspace({ serverId: workspace.serverId, workspaceId: workspace.workspaceId });
@@ -518,6 +520,7 @@ function SidebarWorkspaceActionSlot({
   openInFileManagerPath?: string | null;
 }) {
   const kebab = useOpenKebabMenuVisibility(showKebab);
+  useViewportWindowHold(kebab.menuProps.open);
   return (
     <SidebarWorkspaceTrailingActionSlot reserveWidth={reserveSlotWidth}>
       <SidebarWorkspaceTrailingActionBase presentation={trailingPresentation}>

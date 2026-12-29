@@ -1,7 +1,8 @@
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { afterEach, describe, expect, it } from "vitest";
-import { editorTheme, type EditorVisualTheme } from "./extensions.web";
+import type { EditorVisualTheme } from "./contract";
+import { editorTheme } from "./extensions.web";
 import { proseFontExtension } from "./prose-font";
 
 /**

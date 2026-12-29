@@ -1,5 +1,5 @@
 import { connect } from "node:net";
-import { attachFramedSocket } from "./terminal-worker-frames.js";
+import { attachFramedSocket, frameCodecForProtocolVersion } from "./terminal-worker-frames.js";
 import type {
   TerminalWorkerObserverEvent,
   TerminalWorkerObserverHello,
@@ -69,24 +69,28 @@ export async function attachLocalTerminal(
     socket.once("error", reject);
   });
   let acknowledged = false;
-  const framed = attachFramedSocket(socket, (raw) => {
-    if (!acknowledged) {
-      acknowledged = (raw as { type?: string }).type === "helloAck";
-      if (acknowledged) {
-        const observe: TerminalWorkerObserverRequest = { type: "observe", terminalId };
-        framed.send(observe);
+  const framed = attachFramedSocket(
+    socket,
+    (raw) => {
+      if (!acknowledged) {
+        acknowledged = (raw as { type?: string }).type === "helloAck";
+        if (acknowledged) {
+          const observe: TerminalWorkerObserverRequest = { type: "observe", terminalId };
+          framed.send(observe);
+        }
+        return;
       }
-      return;
-    }
-    const event = raw as TerminalWorkerObserverEvent;
-    if (event.type === "replay") options.onReplay(event.data);
-    else if (event.type === "output") options.onOutput(event.data);
-    else if (event.type === "exit") options.onExit(event.exitCode);
-    else if (event.type === "error") {
-      process.stderr.write(`${event.message}\n`);
-      framed.close();
-    }
-  });
+      const event = raw as TerminalWorkerObserverEvent;
+      if (event.type === "replay") options.onReplay(event.data);
+      else if (event.type === "output") options.onOutput(event.data);
+      else if (event.type === "exit") options.onExit(event.exitCode);
+      else if (event.type === "error") {
+        process.stderr.write(`${event.message}\n`);
+        framed.close();
+      }
+    },
+    frameCodecForProtocolVersion(record.protocolVersion),
+  );
   socket.once("close", () => options.onClose());
   const hello: TerminalWorkerObserverHello = {
     type: "hello",

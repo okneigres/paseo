@@ -1047,6 +1047,8 @@ export default function contribute(server: PluginServerContext) {
 - `{ type: "workspace", workspaceId: string }` 打开该工作区。
 - `{ type: "screen", screenId: string, params?: Record<string, string> }` 携带 URL 参数打开插件界面。
 
+在多人共用的主机上，`open` 目标还决定谁会收到通知。带 `agent` 或 `workspace` 目标的通知只会发给能打开该目标的人。带 `screen` 目标或没有目标的通知，不会发给只能访问部分项目、工作区或文件夹的人。
+
 去重和速率限制按作用域计算。带 `agent` 目标的通知计入该 Agent，其他通知计入你的插件。两个 Agent 可以发送相同的 `key`，一个 Agent 的突发发送也不会限制另一个 Agent。所有带 `agent` 目标的通知还共用一个总上限：突发容量 60，每秒补充 1 个。
 
 `server.notifications.send()` 会解析为以下结果之一：
@@ -5104,6 +5106,8 @@ daemon 级别的 **启用插件** 开关位于 **设置 → 插件** 下。只�
 ## 必需插件 {#required-plugins}
 
 如果 daemon 不能在缺少某个插件的情况下运行（例如提供启动包装沙盒的插件），可以将该已安装且正在运行的插件设为必需插件。在 **设置 → 插件** 中打开该插件的三点菜单并切换 **必需**，运行 `paseo plugin require <id>`，或在 `config.json` 的 `plugins` 条目中加入 `"required": true`。
+
+如需一步完成安装并设为必需，运行 `paseo plugin install <source> --require`。如果主机不支持必需插件，该命令会在安装任何内容之前就拒绝执行。如果插件已安装但无法设为必需（例如 `pluginsEnabled` 不为 `true`），命令会以代码 `1` 退出，插件保持已安装状态。解决报告的原因后，运行 `paseo plugin require <id>`。
 
 - **启动**：如果 `pluginsEnabled` 不为 `true`，或者任何已启用的必需插件编译、加载或初始化失败，daemon 会拒绝启动。定时任务会等待插件启动完成后再派发。
 - **运行时**：如果正在运行的必需插件意外退出，daemon 会关闭已打开的 Agent 和终端，并以非零退出码停止，且不会自动重启。
