@@ -29,8 +29,8 @@ import { OpenLocationSection } from "@/screens/settings/open-location/open-locat
 import { TerminalSection } from "@/screens/settings/terminal/terminal-section";
 import { ChatSection } from "@/screens/settings/chat/chat-section";
 import { SidebarNavSection } from "@/screens/settings/sidebar/sidebar-nav-section";
-import { SendingSection } from "@/screens/settings/general/sending-section";
 import { AudioOutputSection } from "@/screens/settings/general/audio-output-section";
+import { SendingSection } from "@/screens/settings/general/sending-section";
 import {
   useAppSettings,
   useSettings,
@@ -93,6 +93,7 @@ import {
   HostDevicesPage,
   HostToolsPage,
   HostDaemonPage,
+  HostStatusBadges,
   HostWorkspacesPage,
   HostProvidersPage,
   HostUsagePage,
@@ -1004,6 +1005,23 @@ function useSettingsPageNames(view: SettingsView): { pageTitle?: string; host?: 
   };
 }
 
+/** What a page's title holds beside and under its name. */
+function useTitleSlots(view: SettingsView, host: PageHost | undefined) {
+  const devicesServerId = view.kind === "host" && view.section === "devices" ? view.serverId : null;
+  const daemonServerId = view.kind === "host" && view.section === "daemon" ? host?.serverId : null;
+  const showsShortcuts = view.kind === "section" && view.section === "shortcuts";
+  const actions = useMemo(() => {
+    if (devicesServerId) return <PairDeviceHeaderAction serverId={devicesServerId} />;
+    if (showsShortcuts) return <ResetAllShortcutsAction />;
+    return undefined;
+  }, [devicesServerId, showsShortcuts]);
+  const status = useMemo(
+    () => (daemonServerId ? <HostStatusBadges serverId={daemonServerId} /> : undefined),
+    [daemonServerId],
+  );
+  return { actions, status };
+}
+
 function SettingsScreenContent({ view, onContentLayout }: SettingsScreenProps) {
   const router = useRouter();
   const { t } = useTranslation();
@@ -1104,6 +1122,10 @@ function SettingsScreenContent({ view, onContentLayout }: SettingsScreenProps) {
     [navigateRoute],
   );
 
+  const handleOpenPlugins = useCallback(() => {
+    confirmLeave(() => navigateRoute(buildPluginsRoute()));
+  }, [confirmLeave, navigateRoute]);
+
   const handleBackFromDetail = useCallback(() => {
     confirmLeave(() => returnFromSettings(view));
   }, [confirmLeave, view]);
@@ -1141,9 +1163,7 @@ function SettingsScreenContent({ view, onContentLayout }: SettingsScreenProps) {
         if (view.kind !== "host") handleBackFromDetail();
         return;
       }
-      const target =
-        page === "plugins" ? buildPluginsRoute() : buildSettingsHostSectionRoute(serverId, page);
-      confirmLeave(() => navigateRoute(target));
+      confirmLeave(() => navigateRoute(buildSettingsHostSectionRoute(serverId, page)));
     },
     [confirmLeave, handleBackFromDetail, navigateRoute, view],
   );
@@ -1212,13 +1232,7 @@ function SettingsScreenContent({ view, onContentLayout }: SettingsScreenProps) {
     confirmLeave(() => returnFromSettings({ kind: "root" }, { canOpenSidebar }));
   }, [confirmLeave, isCompactLayout, hosts.length]);
 
-  const devicesServerId = view.kind === "host" && view.section === "devices" ? view.serverId : null;
-  const showsShortcuts = view.kind === "section" && view.section === "shortcuts";
-  const detailActions = useMemo(() => {
-    if (devicesServerId) return <PairDeviceHeaderAction serverId={devicesServerId} />;
-    if (showsShortcuts) return <ResetAllShortcutsAction />;
-    return undefined;
-  }, [devicesServerId, showsShortcuts]);
+  const titleSlots = useTitleSlots(view, host);
 
   const aboutDiagnostics = useMemo(
     () => ({
@@ -1248,7 +1262,6 @@ function SettingsScreenContent({ view, onContentLayout }: SettingsScreenProps) {
           return (
             <>
               <GeneralSection settings={settings} handleLanguageChange={handleLanguageChange} />
-              <SendingSection />
               <AudioOutputSection />
               {isDesktopApp ? <IntegrationsSection /> : null}
             </>
@@ -1323,6 +1336,7 @@ function SettingsScreenContent({ view, onContentLayout }: SettingsScreenProps) {
         <SettingsRootList
           onOpenAppPage={handleSelectSection}
           onOpenHost={handleOpenHostRoot}
+          onOpenPlugins={handleOpenPlugins}
           onAddHost={handleAddHost}
         />
       </CompactListScreen>
@@ -1353,6 +1367,7 @@ function SettingsScreenContent({ view, onContentLayout }: SettingsScreenProps) {
               onOpenAppPage={handleSelectSection}
               onOpenHostPage={handleOpenHostPage}
               onOpenHost={handleOpenHost}
+              onOpenPlugins={handleOpenPlugins}
               onAddHost={handleAddHost}
               onBackToWorkspace={handleBackToWorkspace}
             />
@@ -1368,7 +1383,8 @@ function SettingsScreenContent({ view, onContentLayout }: SettingsScreenProps) {
                 title={pageTitle}
                 host={host}
                 onBack={isCompactLayout ? handleBackFromDetail : undefined}
-                actions={detailActions}
+                actions={titleSlots.actions}
+                status={titleSlots.status}
                 titleTestID={isCompactLayout ? undefined : "settings-detail-header-title"}
                 testID={isCompactLayout ? undefined : "settings-detail-scroll-body"}
               >

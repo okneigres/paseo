@@ -86,18 +86,29 @@ export class CreateAgentPreferencesService {
 
     // A workspace write never touches the host-wide fallback and vice versa.
     if (workspaceKey === null) {
-      await this.storage.writeGlobal(next);
+      await this.writeIgnoringQuota(() => this.storage.writeGlobal(next));
       this.globalPreferences = next;
     } else {
       const nextWorkspacePreferences = {
         ...this.workspacePreferences,
         [workspaceKey]: next,
       };
-      await this.storage.writeWorkspaces(nextWorkspacePreferences);
+      await this.writeIgnoringQuota(() => this.storage.writeWorkspaces(nextWorkspacePreferences));
       this.workspacePreferences = nextWorkspacePreferences;
     }
     this.isLoaded = true;
     return next;
+  }
+
+  private async writeIgnoringQuota(write: () => Promise<void>): Promise<void> {
+    try {
+      await write();
+    } catch (error) {
+      // A full browser store should not block starting a chat. Retry with the next update.
+      if (!(error instanceof Error && error.name === "QuotaExceededError")) {
+        throw error;
+      }
+    }
   }
 }
 

@@ -55,7 +55,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
-import { CHAT_COLUMN_RAIL_DATASET } from "@/chat-rail";
+import { useChatColumnRailPadding } from "@/chat-rail";
 import { COMPACT_CONTENT_WIDTH, useIsCompactFormFactor } from "@/constants/layout";
 import { useViewportSnapshot } from "@/shell-layout/viewport-context";
 import {
@@ -162,7 +162,8 @@ import { resolveActiveSendBehavior } from "./input/state";
 import type { ActionDeclined, ActionInvocation } from "@/actions";
 import { submitAgentInput, withSpeakerPrefix } from "@/composer/submit";
 import { useComposerSpeaker } from "@/stores/composer-speaker-store";
-import { ComposerRecall } from "@/composer/recall";
+import { ComposerRecall, recallArrowsFromKey, type RecallArrowsKey } from "@/composer/recall";
+import type { PromptReservedKey } from "@/rich-text";
 import { createMessageSubmissionWriter } from "@/composer/submission/writer";
 import {
   ComposerKeyboardScopeProvider,
@@ -720,6 +721,8 @@ interface ComposerAutocompleteHandle {
   onKeyPress: (event: ComposerKeyPressEvent) => boolean;
 }
 
+const EMPTY_AUTOCOMPLETE_KEYS: readonly PromptReservedKey[] = [];
+
 function ComposerAutocompleteBindingInner({
   text,
   cursor,
@@ -727,6 +730,7 @@ function ComposerAutocompleteBindingInner({
   configuration,
   inputRef,
   show,
+  onKeyReservationChange,
   ref,
 }: {
   text: ComposerTextSource;
@@ -738,6 +742,7 @@ function ComposerAutocompleteBindingInner({
   >;
   inputRef: React.RefObject<MessageInputRef | null>;
   show: boolean;
+  onKeyReservationChange: (keys: readonly PromptReservedKey[]) => void;
   ref: React.Ref<ComposerAutocompleteHandle>;
 }) {
   const userInput = useSyncExternalStore(text.subscribe, text.getSnapshot, text.getSnapshot);
@@ -750,6 +755,14 @@ function ComposerAutocompleteBindingInner({
   });
   // A recalled message is sent as is; its leading `/command` must not open the picker.
   const isShown = show && !recall.isShowing(userInput);
+  const handledKeys = isShown ? autocomplete.handledKeys : EMPTY_AUTOCOMPLETE_KEYS;
+  useLayoutEffect(() => {
+    onKeyReservationChange(handledKeys);
+  }, [handledKeys, onKeyReservationChange]);
+  useLayoutEffect(
+    () => () => onKeyReservationChange(EMPTY_AUTOCOMPLETE_KEYS),
+    [onKeyReservationChange],
+  );
   const handleKeyPress = autocomplete.onKeyPress;
   useImperativeHandle(ref, () => ({ onKeyPress: (event) => isShown && handleKeyPress(event) }), [
     isShown,
@@ -1315,6 +1328,41 @@ function ComposerContentImpl({
   useEffect(() => () => cursorPublication.cancel(), [cursorPublication]);
   const autocompleteRef = useRef<ComposerAutocompleteHandle>(null);
   const recall = useKeyedObject(targetKey, createRecall);
+  const [autocompleteKeys, setAutocompleteKeys] = useKeyedState<readonly PromptReservedKey[]>(
+    targetKey,
+    EMPTY_AUTOCOMPLETE_KEYS,
+  );
+  const lastSelectionRef = useRef<{ start: number; end: number }>({ start: 0, end: 0 });
+  const [recallArrowsKey, setRecallArrowsKey] = useKeyedState<RecallArrowsKey>(
+    targetKey,
+    textSource.getSnapshot().length === 0 ? "up" : "none",
+  );
+  const syncRecallArrows = useCallback(
+    (text: string, selection: { start: number; end: number }) => {
+      const clampedStart = Math.min(selection.start, text.length);
+      const clampedEnd = Math.min(selection.end, text.length);
+      setRecallArrowsKey(
+        recall.reservedArrowsKey({
+          text,
+          selection: { start: clampedStart, end: clampedEnd },
+        }),
+      );
+    },
+    [recall, setRecallArrowsKey],
+  );
+  useEffect(() => {
+    const sync = () => {
+      const currentText = textSource.getSnapshot();
+      recall.clearIfEdited(currentText);
+      syncRecallArrows(currentText, lastSelectionRef.current);
+    };
+    sync();
+    return textSource.subscribe(sync);
+  }, [recall, syncRecallArrows, textSource]);
+  const reservedKeys = useMemo<readonly PromptReservedKey[]>(() => {
+    if (autocompleteKeys.length > 0) return autocompleteKeys;
+    return recallArrowsFromKey(recallArrowsKey);
+  }, [autocompleteKeys, recallArrowsKey]);
   // Sends, uploads and pastes outlive a switch, so each is tracked under the target that began it.
   const [processingTargets, setProcessingTargets] = useState<ReadonlySet<string>>(() => new Set());
   const isProcessing = processingTargets.has(targetKey);
@@ -2208,9 +2256,12 @@ function ComposerContentImpl({
       event.preventDefault();
       // Browsing history is an edit the user can undo, back to the empty draft too.
       replaceUserInput(recalledText, undefined, { undoable: true });
+      const end = recalledText.length;
+      lastSelectionRef.current = { start: end, end };
+      syncRecallArrows(recalledText, lastSelectionRef.current);
       return true;
     },
-    [agentId, recall, replaceUserInput, serverId],
+    [agentId, recall, replaceUserInput, serverId, syncRecallArrows],
   );
 
   const cancelButtonStyle = useCallback(
@@ -2424,6 +2475,8 @@ function ComposerContentImpl({
   }, []);
 
   const handleSelectionChange = useStableEvent((selection: { start: number; end: number }) => {
+    lastSelectionRef.current = selection;
+    syncRecallArrows(textSource.getSnapshot(), selection);
     if (isWeb) {
       cursorPublication.stage(selection.start);
     } else {
@@ -2457,6 +2510,7 @@ function ComposerContentImpl({
     [setGithubSearchQuery, setIsGithubPickerOpen],
   );
 
+  const railPadding = useChatColumnRailPadding();
   // Fullscreen fills the dock slot: the chain down to the input stretches and drops
   // the inline padding, which the fullscreen presentation supplies itself.
   const inputAreaContainerStyle = useMemo(
@@ -2464,8 +2518,9 @@ function ComposerContentImpl({
       styles.inputAreaContainer,
       isComposerLocked && styles.inputAreaLocked,
       isFullscreen && styles.inputAreaFullscreen,
+      !isFullscreen && railPadding,
     ],
-    [isComposerLocked, isFullscreen],
+    [isComposerLocked, isFullscreen, railPadding],
   );
   const inputAreaContentStyle = useMemo(
     () => [styles.inputAreaContent, isFullscreen && styles.fullscreenFill],
@@ -2692,6 +2747,7 @@ function ComposerContentImpl({
         onQueue={supportsQueue ? stableHandleQueue : undefined}
         onSubmitLoadingPress={submitLoadingPressHandler}
         onKeyPress={stableHandleCommandKeyPress}
+        reservedKeys={reservedKeys}
         onSelectionChange={handleSelectionChange}
         onFocusChange={handleFocusChange}
         inputWrapperStyle={inputWrapperStyle}
@@ -2734,11 +2790,7 @@ function ComposerContentImpl({
           <AttachmentLightbox source={lightboxSource} onClose={handleLightboxClose} />
         </AfterWorkspaceSwitch>
         {/* Input area */}
-        <View
-          style={inputAreaContainerStyle}
-          dataSet={isFullscreen ? undefined : CHAT_COLUMN_RAIL_DATASET}
-          onLayout={handleDockLayout}
-        >
+        <View style={inputAreaContainerStyle} onLayout={handleDockLayout}>
           <View style={inputAreaContentStyle}>
             {!isFullscreen && hasAgent ? <WaitGame active={isAgentRunning} /> : null}
             {!isFullscreen && hasAgent ? (
@@ -2776,6 +2828,7 @@ function ComposerContentImpl({
                   recall={recall}
                   inputRef={messageInputRef}
                   show={mode.showAutocomplete && !isFullscreen && !isComposerLocked}
+                  onKeyReservationChange={setAutocompleteKeys}
                   ref={autocompleteRef}
                   configuration={autocompleteConfiguration}
                 />
